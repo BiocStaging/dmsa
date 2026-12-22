@@ -93,15 +93,18 @@
 ## the measured columns of the outcome equation of dmsa_modmed(), rebuilt
 ## from the engine's term names (a role, a product "u:v", a square "u^2", a
 ## covariate)
-.bin_design <- function(terms, meas, covM) {
+.bin_design <- function(terms, meas, covM, within = NULL) {
+  prod2 <- function(a, b) { if (is.null(within)) return(cen(a) * cen(b))              # products under chip_effect = "fixed"
+    D <- cbind(cen(a), cen(b), 0); colnames(D) <- c(a, if (b == a) ".b" else b, "p"); V <- stats::setNames(c(meas[[a]]$V, meas[[b]]$V), c(a, b))
+    .chip_products(D, list(p = c(a, b)), V, within)$D[, "p"] }
   cen <- function(v) meas[[v]]$f - mean(meas[[v]]$f)
   cols <- lapply(terms, function(tm) {
     if (tm %in% names(meas)) return(cen(tm))
     if (!is.null(covM) && tm %in% colnames(covM)) return(as.numeric(covM[, tm]))
     if (grepl("\\^2$", tm) && sub("\\^2$", "", tm) %in% names(meas))
-      return(cen(sub("\\^2$", "", tm))^2)
+      return(prod2(sub("\\^2$", "", tm), sub("\\^2$", "", tm)))
     pr <- strsplit(tm, ":", fixed = TRUE)[[1L]]
-    if (length(pr) == 2L && all(pr %in% names(meas))) return(cen(pr[1L]) * cen(pr[2L]))
+    if (length(pr) == 2L && all(pr %in% names(meas))) return(prod2(pr[1L], pr[2L]))
     NULL
   })
   if (!length(cols) || any(vapply(cols, is.null, logical(1)))) return(NULL)

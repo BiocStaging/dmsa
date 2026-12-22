@@ -1,0 +1,21 @@
+## Verdict of the second gate of the chip diagnostic. Lines: outline doc, "Chip diagnostic, second gate: pilot, plan and
+## lines", written before the run.
+here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])))
+env <- new.env(); sys.source(file.path(here, "gate_chip_tones_read.R"), envir = env)
+a <- commandArgs(TRUE); dir <- if (length(a)) a[1] else file.path(here, "gate_chip_tones_out")
+S <- env$read_cells(dir); rownames(S) <- S$id; want <- c(sprintf("F%02d", 1:10), sprintf("S%02d", 1:5), sprintf("N%02d", 1:5))
+cat("Second gate of the chip diagnostic, at the level of the tones; dmsa ", readRDS(list.files(file.path(dir, "cells"), full.names = TRUE)[1])$dmsa, "\n", sep = "")
+if (!all(want %in% S$id)) { cat("INCOMPLETE: cells missing: ", paste(setdiff(want, S$id), collapse = ", "), "\n", sep = ""); quit(status = 1) }
+env$show_cells(S)
+say <- function(k, txt, ok) cat(sprintf("line %d  %-88s %s\n", k, txt, if (ok) "pass" else "FAIL"))
+cat("\n---- the lines ----\n")
+n0 <- c("F01", "F02", "F05", "F07", "F09", "S01", "S02"); v1 <- S[n0, "test"]; say(1, sprintf("chip test, no shared part: rejects in %.3f to %.3f (at most .065)", min(v1), max(v1)), all(v1 <= .065))
+pw <- c("F04", "F06", "F08", "F10", "S03", "S04"); v2 <- S[pw, "test"]; say(2, sprintf("chip test, Alpha's shared parts: lowest rejection %.3f (at least .90)", min(v2)), all(v2 >= .90))
+tw <- c(F02 = "F01", F03 = "F01", F04 = "F01", F06 = "F05", F08 = "F07", F10 = "F09", S02 = "S01", S03 = "S01")
+d3 <- S[names(tw), "cen_ab"] - S[tw, "cen_ab"]; k3 <- which.max(abs(d3)); say(3, sprintf("centered indirect effect against its twin: largest difference %+.3f (%s; within .05)", d3[k3], names(tw)[k3]), all(abs(d3) <= .05))
+nl <- sprintf("N%02d", 1:5); v4 <- unlist(S[nl, c("lev_ca2", "lev_cb2")]); say(4, sprintf("centered, t rescaled, null cells: rejects in %.3f to %.3f (.035 to .065)", min(v4), max(v4)), all(v4 >= .035 & v4 <= .065))
+v5 <- S$failed / (S$reps + S$failed); say(5, sprintf("failed fits: at most %.4f of a cell (1%%)", max(v5)), all(v5 <= .01))
+e <- c("F04", "F06", "F08", "F10", "S03", "S04"); cat("\n---- reported, no line ----\npresent analysis, bias of the indirect effect at Alpha's sizes: ", paste(sprintf("%s %+.3f", S[e, "like"], S[e, "pres_ab"]), collapse = "; "), "\n", sep = "")
+cat("centered:                                                       ", paste(sprintf("%s %+.3f", S[e, "like"], S[e, "cen_ab"]), collapse = "; "), "\n", sep = "")
+v <- unlist(S[nl, c("lev_pa", "lev_pb")]); cat(sprintf("present analysis, rejection in the null cells: %.3f to %.3f; centered without the rescaling: %.3f to %.3f\n", min(v), max(v), min(unlist(S[nl, c("lev_ca", "lev_cb")])), max(unlist(S[nl, c("lev_ca", "lev_cb")]))))
+cat(sprintf("test in the cell with a negative shared part (pregnancy): %.3f\n", S["S05", "test"])); utils::write.csv(S, file.path(here, "gate_chip_tones_table.csv"), row.names = FALSE); cat("GATE-CHIP-TONES-READ\n")

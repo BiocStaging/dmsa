@@ -50,7 +50,9 @@ dmsa_modmed(
   units = NULL,
   level_correction = c("boca", "boca_conservative"),
   confirm = NULL,
-  outcome_type = c("gaussian", "binary")
+  outcome_type = c("gaussian", "binary"),
+  chip_effect = c("fixed", "random"),
+  chip_check = TRUE
 )
 }
 \arguments{
@@ -134,7 +136,7 @@ fractions alone) brackets the under-/over-adjustment trade-off.}
 \code{methylation} matrix, or over every cg-site column of \code{data}).}
 
 \item{chip}{Optional column in \code{data} naming the array chip. When
-given, module tones are chip-quasi-demeaned (REML, R/ranef.R) BEFORE
+given, module tones take the chip step of \code{chip_effect} BEFORE
 the measurement stage, and outcome/covariates before the structural
 stage.}
 
@@ -293,6 +295,29 @@ system, and not a composite with a reliability. The pivot must be
 moderation is a statement about risk differences, and the result says
 so. The levels, the battery and \code{confirm} run as they do for a
 continuous outcome.}
+
+\item{chip_effect}{how the declared \code{chip} enters the model (0.99.39).
+\code{"fixed"} (default) centers every column within chip, which is the
+regression with one intercept per chip; \code{"random"} quasi-demeans
+each column with its own REML variance, the treatment up to 0.99.38,
+with the numbers it gave. When the tones of a system share chip
+variance, the measurement model reads it as common variance: under
+\code{"random"} the claimed reliability is then too high and the paths
+are too small, and centering removes this (gate of December 2026).
+Under \code{"fixed"} each standard error counts the chip means, and
+products are centered within chip after they are formed: with observed
+roles the model is the regression with chip dummies and \code{x * w}.
+A latent unit and a moderator SD are those within chips. Persons alone on a chip are
+left out and counted, a covariate that is constant within chips is
+dropped with a message, and a role that is constant within chips stops
+the call. Where no chip variance is shared, centering costs some power.}
+
+\item{chip_check}{with a \code{chip}, also return \code{$chip$check} (per
+system: the chip share of a tone, the covariance its tones share
+between chips, and a one-sided test of that sharing against Wishart
+draws) and \code{$chip$beside} (every path and index under the other
+\code{chip_effect}). Computed last, so nothing else in the result
+depends on it.}
 }
 \value{
 An object of class \code{dmsa_modmed}: the roles and their
@@ -327,7 +352,7 @@ those of \code{dmsa_mediate(model = "7")}.
 }
 \details{
 Measurement rule v1.2 (the package default since 0.99.14): every module
-tone is chip quasi-demeaned and residualised on \code{measure_covariates}
+tone takes the chip step (\code{chip_effect}) and is residualised on \code{measure_covariates}
 (the technical terms; \code{NULL} = \code{covariates}) PLUS the
 \code{sex} column PLUS the array's global mean M-value, and sex and the
 global mean also enter every equation as covariates. \code{sex = NULL} /

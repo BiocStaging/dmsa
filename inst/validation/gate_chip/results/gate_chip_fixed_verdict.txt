@@ -1,0 +1,72 @@
+Third gate of the chip work: chip_effect = "fixed" of dmsa 0.99.39
+
+relative bias against the true score (r = random, f = fixed)
+ id                                 like reps    r_a    r_b   r_a3   r_b3   r_ie   f_a    f_b  f_a3   f_b3   f_ie
+ D1               moderation, both paths 2000 -0.070 -0.113 -0.059 -0.063 -0.173 0.005 -0.007 0.014  0.006  0.000
+ D2       moderation, chip in x, w and y 2000 -0.034 -0.129  0.013 -0.054 -0.157 0.017 -0.016 0.018 -0.004  0.001
+ D3        moderation by a second system 2000 -0.068 -0.099 -0.136 -0.135 -0.159 0.007  0.001 0.011  0.018  0.009
+ D4                     moderation, null 2000 -0.068 -0.115               -0.173 0.007 -0.014              -0.005
+ D5 moderation, null, chip in x, w and y 2000 -0.038 -0.130               -0.163 0.017 -0.017               0.002
+ D6  moderation by a second system, null 2000 -0.064 -0.112               -0.167 0.010 -0.012               0.000
+ Q1       moderation, quadratic terms in 2000 -0.063 -0.110 -0.067 -0.072 -0.165 0.014 -0.003 0.009  0.007  0.012
+ B1                       binary outcome 2000 -0.071 -0.117               -0.179 0.005 -0.019              -0.012
+ L1                 partners on one chip 2000 -0.061 -0.110               -0.163 0.018 -0.024              -0.005
+ L3                      chips of 1 to 4 2000 -0.089 -0.143               -0.218 0.008 -0.025              -0.015
+ X1          predictor 90% between chips 2000  0.626 -0.079                0.502 0.021 -0.059              -0.036
+
+Monte Carlo SE of the fixed bias
+ id                                 like reps  se_a  se_b se_a3 se_b3 se_ie
+ D1               moderation, both paths 2000 0.003 0.003 0.004 0.005 0.004
+ D2       moderation, chip in x, w and y 2000 0.003 0.003 0.004 0.005 0.004
+ D3        moderation by a second system 2000 0.003 0.003 0.006 0.007 0.004
+ D4                     moderation, null 2000 0.003 0.002             0.003
+ D5 moderation, null, chip in x, w and y 2000 0.003 0.003             0.004
+ D6  moderation by a second system, null 2000 0.003 0.002             0.004
+ Q1       moderation, quadratic terms in 2000 0.003 0.003 0.004 0.006 0.004
+ B1                       binary outcome 2000 0.002 0.003             0.004
+ L1                 partners on one chip 2000 0.002 0.002             0.003
+ L3                      chips of 1 to 4 2000 0.004 0.004             0.005
+ X1          predictor 90% between chips 2000 0.014 0.002             0.013
+
+rejection at .05
+ id                                         like reps   r_a   r_b  r_a3  r_b3   f_a   f_b  f_a3  f_b3
+ D1                       moderation, both paths 2000 0.998 1.000 0.912 0.911 0.998 0.999 0.911 0.856
+ D2               moderation, chip in x, w and y 2000 1.000 1.000 0.896 0.896 0.998 0.999 0.908 0.865
+ D3                moderation by a second system 2000 0.997 1.000 0.791 0.790 0.997 1.000 0.789 0.698
+ D4                             moderation, null 2000 0.999 1.000 0.053 0.042 0.998 1.000 0.051 0.049
+ D5         moderation, null, chip in x, w and y 2000 0.999 1.000 0.048 0.051 0.995 1.000 0.044 0.044
+ D6          moderation by a second system, null 2000 0.999 1.000 0.050 0.053 0.999 1.000 0.048 0.052
+ Q1               moderation, quadratic terms in 2000 1.000 1.000 0.896 0.867 1.000 1.000 0.900 0.804
+ B1                               binary outcome 2000 0.999 0.956             0.998 0.956            
+ B2        binary outcome, null, chip in x and y 2000 0.048 0.043             0.051 0.043            
+ L1                         partners on one chip 2000 1.000 0.999             1.000 1.000            
+ L2  partners on one chip, null, chip in x and y 2000 0.045 0.052             0.051 0.059            
+ L3                              chips of 1 to 4 2000 0.998 1.000             0.987 0.996            
+ L4       chips of 1 to 4, null, chip in x and y 2000 0.052 0.046             0.043 0.056            
+ X1                  predictor 90% between chips 2000 0.788 1.000             0.336 0.999            
+ X2 predictor 90% between chips, null, chip in y 2000 0.050 0.051             0.051 0.045            
+
+levels: share of replicates with a p at or below .05
+ id   chip reps failed module  gene probe  tree hit_level hit_tree   hit_est    truth
+ E1 random 1000      0  0.006 0.006 0.012 0.013     0.001    0.001 -9.38e-05 3.77e-05
+ E1  fixed 1000      0  0.011 0.011 0.011 0.012     0.003    0.000 -1.04e-04 3.77e-05
+ E2 random 1000      0  0.445 0.445 0.114 0.371     0.439    0.317  2.32e-02 1.05e-01
+ E2  fixed 1000      0  0.456 0.456 0.108 0.368     0.448    0.327  2.75e-02 1.05e-01
+
+coverage of the 95% percentile interval, fixed
+ id                 like reps failed truth mean_est coverage sd_est sd_boot lost
+ C1             coverage  600      0 0.104    0.105    0.935  0.028  0.0292    0
+ C2 coverage, moderation  600      0 0.249    0.249    0.975  0.060  0.0719    0
+
+---- the lines ----
+line 1  indirect effect, 11 cells: largest bias -0.036 (X1 ie; within .05)                                   pass
+line 2  moderation of a and of b, 4 cells: largest bias +0.018 (D2 a3; within .05)                           pass
+line 3  null paths, 14 tests: reject in 0.043 (L4 a) to 0.059 (L2 b) (.030 to .070)                          pass
+line 4  coverage of the 95% interval: 0.935 (C1), 0.975 (C2) (at least .92)                                  pass
+line 5  levels, no effect: at least one unit named at a level in at most 0.011, over the tree 0.012 (at most .070) pass
+line 6  failed fits: at most 0.0000 of a cell (D1; 1%)                                                       pass
+
+---- reported, no line ----
+power for a moderation, random then fixed: D1 a 0.912, 0.911, b 0.911, 0.856; D2 a 0.896, 0.908, b 0.896, 0.865; D3 a 0.791, 0.789, b 0.790, 0.698
+predictor 90% between chips: bias of a and of the indirect effect, random +0.626, +0.502; fixed +0.021, -0.036
+GATE-CHIP-FIXED-READ

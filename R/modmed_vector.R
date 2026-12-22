@@ -15,7 +15,7 @@
 
 .mm_core_v <- function(meas, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn,
                        B, blocks, block_mode, conditional_at, alpha_ssc, pivot = "hc", strata = NULL,
-                       theta_mm = NULL, fl_hook = NULL) {
+                       theta_mm = NULL, fl_hook = NULL, within = NULL) {
   n <- length(meas[[y]]$f)
   nm <- c(x, m, if (!is.null(w)) w, y)
   Fs <- vapply(nm, function(v) meas[[v]]$f - mean(meas[[v]]$f), numeric(n)); colnames(Fs) <- nm
@@ -35,8 +35,13 @@
   if (!is.null(covM)) { C <- scale(as.matrix(covM), scale = FALSE); D <- cbind(D, C)
     colnames(D)[seq(ncol(D) - ncol(C) + 1, ncol(D))] <- covn }
   D <- scale(D, scale = FALSE)
-  mm <- if (quadratic) .mm_moments_sq(D, voffset = voff, products = prods, n = n, alpha = alpha_ssc) else
-    .med_moments(D, voffset = voff, products = prods, n = n, alpha = alpha_ssc)
+  ## chip_effect = "fixed" (0.99.39): `within` is .chip_within(); products are
+  ## formed and centered by .chip_products()
+  kp <- 1; lost <- 0L
+  if (!is.null(within)) { lost <- within$lost; kp <- within$kappa
+    cp <- .chip_products(D, prods, voff, within); D <- cp$D; attr(kp, "own") <- cp$offsets }
+  mm <- if (quadratic) .mm_moments_sq(D, voffset = voff, products = prods, n = n, alpha = alpha_ssc, kappa = kp) else
+    .med_moments(D, voffset = voff, products = prods, n = n, alpha = alpha_ssc, kappa = kp)
   ## connected measurement of the mediators (MATH 1.7)
   theta_applied <- list()
   if (!is.null(theta_mm)) for (k in seq_along(theta_mm)) {
@@ -56,7 +61,7 @@
   ## fl_hook (0.99.32): NULL = the engine's own test, exactly as before. The
   ## level functions pass a hook that computes the SAME statistic against an
   ## external permutation stream shared by the units of a level.
-  fl <- if (is.null(fl_hook)) function(xn, yn, tm, Vy) .med_fl(D, mm$S, xn, yn, tm, n, B, blocks, Vy = Vy, block_mode = block_mode, Sobs = mm$Sobs, pivot = pivot, strata = strata) else
+  fl <- if (is.null(fl_hook)) function(xn, yn, tm, Vy) .med_fl(D, mm$S, xn, yn, tm, n, B, blocks, Vy = Vy, block_mode = block_mode, Sobs = mm$Sobs, pivot = pivot, strata = strata, lost = lost) else
     function(xn, yn, tm, Vy) fl_hook(D, mm$S, mm$Sobs, xn, yn, tm, n)
   paths <- list()
   ## the scalar call order (a-terms, b[m], the direct terms, b[m:w], c'[x:w], squares) per mediator

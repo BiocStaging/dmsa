@@ -1,3 +1,39 @@
+# dmsa 0.99.39
+
+The chip in the path models (Decision 82 of 22 December 2026). The set tests
+of `dmsa_frame()` and `dmsa_model()`, `dmsa_transmit()` and
+`dmsa_concordance()` are not changed.
+
+* **Changed default: `chip_effect = "fixed"`** in `dmsa_modmed()` and
+  `dmsa_mediate()`. Every column is centered within chip, which is the
+  regression with one intercept per chip. Up to 0.99.38 each column was
+  quasi-demeaned with its own REML variance; `chip_effect = "random"` gives
+  that treatment, with the numbers it gave. A call without `chip` returns
+  what it returned.
+* **Why.** Tones of one system can share chip variance. The measurement model
+  reads it as common variance, claims too much reliability, and the paths
+  come out too small. At the sizes read on Project Alpha the indirect effect
+  was 17 to 51% too small with the random treatment; centering removed the
+  part that comes from the chip. The level of the test was sound under both.
+  Where no chip variance is shared, centering costs 3 to 8 points of power in
+  plain mediation.
+* **What centering brings with it.** The standard error counts the chip
+  means. A product is centered within chip after it is formed: an observed
+  variable enters it as it is, a measured score enters it centered, and the
+  correction for its measurement error is computed to match. With observed
+  roles the model is the regression with chip dummies and `x * w`. Centering
+  the two variables only, without the product, left a moderation 11 to 31%
+  too small in simulation. A latent
+  unit and a moderator at plus or minus 1 SD refer to the SD within chips.
+  The bootstrap repeats the chip step in every resample. Persons alone on a
+  chip are left out and counted, a covariate constant within chips is dropped
+  with a message, and a role constant within chips stops the call.
+* **`chip_check = TRUE`** adds `$chip`: per system, the chip share of a tone,
+  the covariance its tones share between chips and a test of that sharing
+  (Wishart reference, one-sided), and every path and index under the other
+  treatment. `chip_effect = "random"` warns when the test finds sharing.
+  `dmsa_report()` writes both tables.
+
 # dmsa 0.99.38
 
 Binary outcomes in mediation and moderated mediation (Decisions 70 to 72 of

@@ -212,7 +212,7 @@
 ## alpha-correction (Bogaert et al. 2022): subtract only (1 - alpha/(n-1))
 ## of the offset. lambda-correction: shrink the offset until the corrected
 ## matrix is positive definite; the shrink factor is reported.
-.med_moments <- function(D, voffset, products, n, alpha = 0) {
+.med_moments <- function(D, voffset, products, n, alpha = 0, kappa = 1) {
   k <- ncol(D); nm <- colnames(D)
   Sobs <- crossprod(D) / (n - 1)
   O <- matrix(0, k, k, dimnames = list(nm, nm))
@@ -234,6 +234,8 @@
       }
     }
   }
+  ## products centered again within chip keep `kappa` of their error variance (0.99.39)
+  if (length(products) && (kappa != 1 || !is.null(attr(kappa, "own")))) O <- .med_kappa(O, names(products), kappa)
   tf <- 1 - alpha / (n - 1)                 # alpha-correction
   shrink <- 1
   repeat {
@@ -288,6 +290,20 @@
   list(b = b, se = se, t = b / se, rss = rss, Sxxi = Sxxi)
 }
 
+## offsets of products under chip_effect = "fixed" (0.99.39): scaled by kappa,
+## and set where a product has its own (an observed member not centered within chip)
+.med_kappa <- function(O, pn, kappa) {
+  own <- attr(kappa, "own"); O[pn, pn] <- O[pn, pn] * as.numeric(kappa)
+  for (k in names(own)) O[k, k] <- own[[k]]
+  O
+}
+
+## the factor on a standard error when `lost` means were taken out beforehand
+.med_lost <- function(n, kk, lost) {
+  if (n - kk - lost < 1) stop("no degrees of freedom left after ", lost, " chip means", call. = FALSE)
+  sqrt((n - kk) / (n - kk - lost))
+}
+
 ## Freedman-Lane permutation p for one term of a moment-space regression.
 ## D: centered data matrix (columns include xn and, when y is latent, yn).
 ## Vy: kept in the signature for the callers; the sandwich pivot is
@@ -300,7 +316,7 @@
 ##              within-family dependence under the null)
 .med_fl <- function(D, S, xn, yn, term, n, B, blocks = NULL, Vy = 0,
                     block_mode = c("within", "exchange"), Sobs = NULL,
-                    pivot = c("hc", "homoscedastic"), strata = NULL) {
+                    pivot = c("hc", "homoscedastic"), strata = NULL, lost = 0L) {
   block_mode <- match.arg(block_mode)
   pivot <- match.arg(pivot)
   ## PIVOT: the errors-in-variables SANDWICH.
@@ -364,6 +380,9 @@
     list(b = b, se = sqrt(if (bad) 1e-12 else V[j, j]), bad = bad)
   }
   obs <- stat(y, vy_obs)
+  ## degrees of freedom spent before this regression (chip means taken out:
+  ## 0.99.39). The permuted statistics cannot see them, the observed one must.
+  if (lost > 0L) obs$se <- obs$se * .med_lost(n, kk, lost)
   tobs <- obs$b[j] / obs$se
   red <- setdiff(xn, term)
   ## an EMPTY reduced model (one predictor, no
@@ -425,7 +444,7 @@
                       measurement, B, blocks, model8, conditional_at,
                       alpha_ssc, boot = 0L, single_rel = NULL,
                       block_mode = "within", mod_weights = NULL,
-                      pivot = "hc", strata = NULL) {
+                      pivot = "hc", strata = NULL, within = NULL) {
   n <- nrow(dat)
   systems <- c(x, m, if (!is.null(w)) w)
   meas <- lapply(systems, function(s)
@@ -451,9 +470,13 @@
   if (!is.null(C)) colnames(D)[seq(ncol(Fs) + length(prods) + 1L,
                                    length.out = ncol(C))] <- covariates
   D <- scale(D, scale = FALSE)
+  ## chip_effect = "fixed" (0.99.39), as in .mm_core_v()
+  kp <- 1; lost <- 0L
+  if (!is.null(within)) { lost <- within$lost; kp <- within$kappa
+    for (pn in names(prods)) D[, pn] <- .chip_center(D[, pn], within$chip) / within$h }
 
   mm <- .med_moments(D, voffset = voff, products = prods, n = n,
-                     alpha = alpha_ssc)
+                     alpha = alpha_ssc, kappa = kp)
 
   ## M-model: m ~ x + w + x:w + covariates
   a_terms <- c(x, if (!is.null(w)) w, names(prods))
@@ -465,22 +488,22 @@
   for (tm in a_terms) paths[[paste0("a[", tm, "]")]] <-
     .med_fl(D, mm$S, mx, m, tm, n, B, blocks, Vy = voff[[m]],
             block_mode = block_mode, Sobs = mm$Sobs,
-            pivot = pivot, strata = strata)
+            pivot = pivot, strata = strata, lost = lost)
   paths[[paste0("b[", m, "]")]] <-
     .med_fl(D, mm$S, yx, "y", m, n, B, blocks, Vy = 0,
             block_mode = block_mode, Sobs = mm$Sobs,
-            pivot = pivot, strata = strata)
+            pivot = pivot, strata = strata, lost = lost)
   ## direct effects: the X (and W) coefficients of the SAME Y-model - the
   ## c' paths of the mediation triad, estimated controlling for M
   for (tm in c(x, if (!is.null(w)) w))
     paths[[paste0("c'[", tm, "]")]] <-
       .med_fl(D, mm$S, yx, "y", tm, n, B, blocks, Vy = 0,
               block_mode = block_mode, Sobs = mm$Sobs,
-            pivot = pivot, strata = strata)
+            pivot = pivot, strata = strata, lost = lost)
   if (model8) for (pn in names(prods)) paths[[paste0("c[", pn, "]")]] <-
     .med_fl(D, mm$S, yx, "y", pn, n, B, blocks, Vy = 0,
             block_mode = block_mode, Sobs = mm$Sobs,
-            pivot = pivot, strata = strata)
+            pivot = pivot, strata = strata, lost = lost)
 
   collin <- list(M_model = .med_collin(mm$S, mx),
                  Y_model = .med_collin(mm$S, yx))
@@ -595,7 +618,7 @@
 #'   only through the structural covariates); a subset (e.g. the cell
 #'   fractions alone) brackets the under-/over-adjustment trade-off.
 #' @param chip Optional column in \code{data} naming the array chip. When
-#'   given, module tones are chip-quasi-demeaned (REML, R/ranef.R) BEFORE
+#'   given, module tones take the chip step of \code{chip_effect} BEFORE
 #'   the measurement stage, and outcome/covariates before the structural
 #'   stage.
 #' @param block Optional column in \code{data} naming the exchangeability
@@ -676,6 +699,27 @@
 #'   paths into the outcome ran at .03 to .07 for a nominal .05 (mean .05),
 #'   and at a reliability of .70 with 25 or more events the corrected
 #'   indirect effect lay within 5\% of its error-free estimate.
+#' @param chip_effect how the declared \code{chip} enters the model (0.99.39).
+#'   \code{"fixed"} (default) centers every column within chip, which is the
+#'   regression with one intercept per chip; \code{"random"} quasi-demeans
+#'   each column with its own REML variance, the treatment up to 0.99.38,
+#'   with the numbers it gave. When the tones of a system share chip
+#'   variance, the measurement model reads it as common variance: under
+#'   \code{"random"} the claimed reliability is then too high and the paths
+#'   are too small, and centering removes this (gate of December 2026).
+#'   Under \code{"fixed"} each standard error counts the chip means, and
+#'   products are centered within chip after they are formed: with observed
+#'   roles the model is the regression with chip dummies and \code{x * w}.
+#'   A latent unit and a moderator SD are those within chips. Persons alone on a chip are
+#'   left out and counted, a covariate that is constant within chips is
+#'   dropped with a message, and a role that is constant within chips stops
+#'   the call. Where no chip variance is shared, centering costs some power.
+#' @param chip_check with a \code{chip}, also return \code{$chip$check} (per
+#'   system: the chip share of a tone, the covariance its tones share
+#'   between chips, and a one-sided test of that sharing against Wishart
+#'   draws) and \code{$chip$beside} (every path and index under the other
+#'   \code{chip_effect}). Computed last, so nothing else in the result
+#'   depends on it.
 #' @return An object of class \code{dmsa_mediate}: per-system measurement
 #'   tables, path coefficient tables with permutation p per path, indices
 #'   of moderated mediation with joint-significance + Holm p, conditional
@@ -719,7 +763,10 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                          pivot = c("hc", "homoscedastic"), strata = NULL,
                          levels = c("system", "module", "gene", "probe"), level_role = c("m", "x", "w", "y"),
                          units = NULL, level_correction = c("boca", "boca_conservative"), confirm = NULL,
-                         outcome_type = c("gaussian", "binary")) {
+                         outcome_type = c("gaussian", "binary"),
+                         chip_effect = c("fixed", "random"), chip_check = TRUE) {
+  chip_effect <- match.arg(chip_effect)
+  .self <- mget(names(formals(dmsa_mediate)))              # the call as given, for the other chip treatment
   measurement <- match.arg(measurement)
   perm_blocks <- match.arg(perm_blocks)
   ## the outcome's type (0.99.38). "gaussian" is every call before 0.99.38 and returns what it returned
@@ -749,13 +796,14 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                    map_level = map_level, tissue = tissue, pairs = pairs, B = B, boot = boot, alpha_ssc = alpha_ssc,
                    conditional_at = conditional_at, beta_input = beta_input, seed = seed, pivot = pivot, strata = strata,
                    levels = levels, level_role = level_role, units = units,
-                   level_correction = level_correction, confirm = confirm, outcome_type = outcome_type)
+                   level_correction = level_correction, confirm = confirm, outcome_type = outcome_type,
+                   chip_effect = chip_effect, chip_check = chip_check)
   if (length(m) > 1L) return(do.call(dmsa_modmed, .lv_args))
   if (outcome_type == "binary" && pivot == "homoscedastic")
     stop("outcome_type = \"binary\" runs with pivot = \"hc\": a 0/1 outcome is heteroscedastic by construction. ",
          "The homoscedastic pivot is available as a sensitivity of dmsa_modmed().", call. = FALSE)
   ## the levels are a call this function makes itself: the messages of the outcome's type are printed here, once
-  .lv_args$outcome_type <- .bin_internal(outcome_type)
+  .lv_args$outcome_type <- .bin_internal(outcome_type); .lv_args$chip_check <- FALSE
   if (!is.null(seed)) {
     ## restore the caller's RNG state on exit: a permutation seed is for
     ## reproducing THIS result, not for silently reseeding the user's session.
@@ -835,8 +883,12 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     stop("column(s) not in data: ", paste(miss, collapse = ", "), call. = FALSE)
   bin <- NULL
   if (outcome_type == "binary") { bin <- .bin_code(data[[outcome]], outcome); data[[outcome]] <- bin$y
-  } else if (.bin_two_valued(data[[outcome]])) .bin_hint(outcome, "outcome")
+  } else if (!.ot$internal && .bin_two_valued(data[[outcome]])) .bin_hint(outcome, "outcome")
   keep <- stats::complete.cases(data[, need, drop = FALSE])
+  ## chip_effect = "fixed": as in .paths_setup() (0.99.39)
+  .fixed <- !is.null(chip) && chip_effect == "fixed"; .dropped <- 0L
+  if (.fixed) { tb <- table(as.character(data[[chip]])[keep]); alone <- keep & !(as.character(data[[chip]]) %in% names(tb)[tb >= 2L])
+    .dropped <- sum(alone); keep <- keep & !alone }
 
   ## -- the analysed direction map (dmsa_frame's authority) ------------------
   mp <- if (!is.null(.map_auto)) .map_auto else .frame_maps(if (inherits(map, "dmsa_sets")) "alpha" else map)[[map_level]]
@@ -870,6 +922,14 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
   ## authority, full or confidence level); module membership comes from the
   ## selection cascade, joined by gene.
   chipv <- if (!is.null(chip)) as.factor(data[[chip]]) else NULL
+  .within <- NULL; .raw <- list()
+  if (.fixed) {
+    chipv <- .chip_label(droplevels(chipv), "fixed"); .within <- .chip_within(chipv)
+    if (.chip_flat(data[[outcome]], chipv)) stop("'", outcome, "' does not vary within chips, so its paths cannot be estimated with chip_effect = \"fixed\"", call. = FALSE)
+    flat <- Filter(function(v) .chip_flat(data[[v]], chipv), unique(c(covariates, measure_covariates)))
+    if (length(flat)) { if (!.ot$internal) message("covariate(s) constant within chips, already held by the chip effect: ", paste(flat, collapse = ", "))
+      covariates <- setdiff(covariates, flat); measure_covariates <- setdiff(measure_covariates, flat) }
+  }
   sysid <- stats::setNames(as.character(sets$systems$system_id),
                            sets$systems$system_short)
   tones <- list(); coverage <- list()
@@ -932,7 +992,9 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     TT <- do.call(cbind, tl)
     attr(TT, "mod_w") <- mw
     ## chip quasi-demeaning BEFORE the measurement stage
-    if (!is.null(chipv)) {
+    if (!is.null(chipv)) .raw[[s]] <- TT
+    if (.fixed) { mw_keep <- attr(TT, "mod_w"); TT <- .chip_columns(TT, chipv); attr(TT, "mod_w") <- mw_keep
+    } else if (!is.null(chipv)) {
       nc <- as.numeric(table(chipv)); names(nc) <- levels(chipv)
       gi <- as.character(chipv)
       X0 <- matrix(1, n, 1)
@@ -952,6 +1014,8 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     if (length(mcv)) {
       CV <- cbind(1, as.matrix(data[, mcv, drop = FALSE]))
       mode(CV) <- "numeric"
+      if (all(is.finite(CV)) && !is.null(.raw[[s]])) .raw[[s]] <- apply(.raw[[s]], 2, function(v) qr.resid(qr(CV), v))
+      if (.fixed && all(is.finite(CV))) CV <- cbind(1, .chip_columns(CV[, -1L, drop = FALSE], chipv))
       if (all(is.finite(CV))) {
         qrc <- qr(CV)
         mw_keep <- attr(TT, "mod_w")
@@ -965,7 +1029,8 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
 
   ## -- chip transform for outcome and covariates ---------------------------
   dat2 <- data
-  if (!is.null(chipv)) {
+  if (.fixed) for (v in c(outcome, covariates)) dat2[[v]] <- .paths_qd(dat2[[v]], chipv)
+  else if (!is.null(chipv)) {
     nc <- as.numeric(table(chipv)); names(nc) <- levels(chipv)
     gi <- as.character(chipv); X0 <- matrix(1, n, 1)
     for (v in c(outcome, covariates)) {
@@ -989,8 +1054,8 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                     B = B, blocks = blocks, model8 = model == "8",
                     conditional_at = conditional_at, alpha_ssc = alpha_ssc,
                     single_rel = single_rel, block_mode = bmode,
-                    mod_weights = mwl, pivot = pivot, strata = stratav)
-  if (!is.null(bin)) bin$outside01 <- .bin_outside(y01, core$D[, "y"], core$D[, core$terms$yx, drop = FALSE])
+                    mod_weights = mwl, pivot = pivot, strata = stratav, within = .within)
+  if (!is.null(bin)) bin$outside01 <- .bin_outside(y01, core$D[, "y"] / (if (is.null(.within)) 1 else .within$h), core$D[, core$terms$yx, drop = FALSE])
 
   ## -- full-pipeline nonparametric bootstrap (measurement refit per draw) --
   ci <- NULL
@@ -1010,14 +1075,17 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
         unlist(brows[sample.int(length(brows), length(brows),
                                 replace = TRUE)], use.names = FALSE)
       if (!is.null(bin)) { rd <- .bin_redraw(ix, y01, brows, n); ix <- rd$ix; redrawn <- redrawn + rd$n }
+      wb <- if (is.null(.within)) NULL else tryCatch(.chip_within(chipv[ix], id = ix), error = function(e) NULL)
+      dbx <- dat2[ix, , drop = FALSE]
+      if (!is.null(wb)) for (v in c(outcome, covariates)) dbx[[v]] <- .chip_redo(as.numeric(dbx[[v]]), .within, wb)
       cc <- tryCatch(
-        .med_core(lapply(tones, function(TT) TT[ix, , drop = FALSE]),
-                  dat2[ix, , drop = FALSE], x = x, m = m, w = w,
+        .med_core(lapply(tones, function(TT) .chip_redo(TT[ix, , drop = FALSE], .within, wb)),
+                  dbx, x = x, m = m, w = w,
                   outcome = outcome, covariates = covariates,
                   measurement = measurement, B = 0L, blocks = NULL,
                   model8 = model == "8", conditional_at = conditional_at,
                   alpha_ssc = alpha_ssc, single_rel = single_rel,
-                  mod_weights = mwl),
+                  mod_weights = mwl, within = wb),
         error = function(e) NULL)
       if (!is.null(cc)) {
         eb <- est_of(cc)
@@ -1061,6 +1129,20 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     class = "dmsa_mediate")
   ## a binary outcome adds two elements; a continuous one returns the list as it always was
   if (!is.null(bin)) { out$outcome_type <- "binary"; out$binary <- bin }
+  ## the chip: treatment, check, and the other treatment beside it; last of all (0.99.39)
+  if (!is.null(chipv)) {
+    ci0 <- list(effect = chip_effect, chips = nlevels(droplevels(chipv)), dropped = .dropped)
+    ci0$note <- .chip_note(ci0, chip_effect)
+    if (isTRUE(chip_check)) {
+      ci0$check <- .chip_check_seeded(.raw, chipv, seed)
+      a <- .self; a$chip_effect <- setdiff(c("fixed", "random"), chip_effect); a$chip_check <- FALSE
+      a$levels <- "system"; a$boot <- 0L; a["confirm"] <- list(NULL); a["units"] <- list(NULL); a$outcome_type <- .bin_internal(outcome_type)
+      f <- tryCatch(suppressMessages(suppressWarnings(do.call(dmsa_mediate, a))), error = function(e) conditionMessage(e))
+      if (is.character(f)) ci0$beside_failed <- f else { ci0$beside <- .chip_beside(core, f, chip_effect); attr(ci0$beside, "B") <- B; attr(ci0$beside, "n") <- f$n }
+      if (chip_effect == "random") .chip_warn(ci0$check)
+    }
+    out$chip <- ci0
+  }
   out
 }
 
@@ -1072,6 +1154,7 @@ print.dmsa_mediate <- function(x, ...) {
               if (!is.null(x$strata)) paste0("   strata: ", x$strata) else ""))
   if (!is.null(x$rule)) cat("  rule: ", x$rule, "\n  map:  ", x$map_source, if (!is.null(x$map_note)) paste0(" (", x$map_note, ")") else "", "\n", sep = "")
   .bin_print(x)
+  .chip_print(x)
   cat("  measurement (per system):\n")
   for (s in names(x$measurement)) {
     ms <- x$measurement[[s]]

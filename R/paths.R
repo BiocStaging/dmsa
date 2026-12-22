@@ -104,7 +104,9 @@
   }
   if (length(tl) < 1L) stop("system '", s, "' has no usable module tone at ", min_module_probes, "+ probes", call. = FALSE)
   TT <- do.call(cbind, tl); colnames(TT) <- names(tl)
-  if (!is.null(chipv)) {
+  pre <- if (is.null(chipv)) NULL else TT                    # before the chip step, for .chip_check()
+  if (.chip_is_fixed(chipv)) TT <- .chip_columns(TT, chipv)
+  else if (!is.null(chipv)) {
     chipv <- droplevels(as.factor(chipv)); nc <- as.numeric(table(chipv)); names(nc) <- levels(chipv)
     gi <- as.character(chipv); X0 <- matrix(1, nrow(TT), 1)
     for (j in seq_len(ncol(TT))) {
@@ -115,12 +117,13 @@
   if (!is.null(CVres)) { qrc <- qr(CVres); TT <- apply(TT, 2, function(v) qr.resid(qrc, v)) }
   attr(TT, "mod_w") <- switch(module_weights, equal = NULL, probes = np, sqrt_probes = sqrt(np))
   attr(TT, "n_probes") <- np
-  list(tones = TT, coverage = do.call(rbind, cov_rows))
+  list(tones = TT, coverage = do.call(rbind, cov_rows), pre = pre)
 }
 
 ## chip quasi-demeaning of one vector ((1 | chip) by REML, as the engine does for tones)
 .paths_qd <- function(v, chipv) {
   if (is.null(chipv)) return(as.numeric(v))
+  if (.chip_is_fixed(chipv)) return(.chip_center(v, chipv) * .chip_within(chipv)$h)   # chip_effect = "fixed" (0.99.39)
   chipv <- droplevels(as.factor(chipv)); nc <- as.numeric(table(chipv)); names(nc) <- levels(chipv)
   gi <- as.character(chipv); X0 <- matrix(1, length(v), 1)
   gam <- tryCatch(.ri_reml(as.numeric(v), X0, chipv), error = function(e) 0)
@@ -135,7 +138,7 @@
                          chip = NULL, block = NULL, strata = NULL, beta_input = TRUE, tissue = "blood",
                          map_level = "full", min_module_probes = 3L, module_weights = "equal",
                          module_score = "majority", anchor = NULL, reference = "alpha", extra = character(),
-                         need_tones = TRUE, pairs = c("cascade", "all")) {
+                         need_tones = TRUE, pairs = c("cascade", "all"), chip_effect = "random") {
   pairs <- match.arg(pairs)
   if (inherits(data, "dmsa_import")) { if (is.null(methylation)) methylation <- data$methylation; data <- data$data }
   data <- as.data.frame(data)
@@ -154,6 +157,11 @@
   miss <- setdiff(need, names(data))
   if (length(miss)) stop("column(s) not in data: ", paste(miss, collapse = ", "), call. = FALSE)
   keep <- stats::complete.cases(data[, need, drop = FALSE])
+  ## chip_effect = "fixed": a person alone on a chip says nothing about
+  ## differences within chips and is left out (0.99.39)
+  fixed <- !is.null(chip) && identical(chip_effect, "fixed"); dropped <- 0L
+  if (fixed) { alone <- keep & !(as.character(data[[chip]]) %in% { tb <- table(as.character(data[[chip]])[keep]); names(tb)[tb >= 2L] })
+    dropped <- sum(alone); keep <- keep & !alone }
   ME <- NULL; mapinfo <- list(mp = NULL, source = "none", note = NULL)
   if (length(systems)) {
     ME0 <- if (is.null(methylation)) {
@@ -206,15 +214,30 @@
   data <- data[keep, , drop = FALSE]; n <- nrow(data)
   if (n < 30L) stop("only ", n, " complete rows; this engine is not built for n < 30", call. = FALSE)
   chipv <- if (!is.null(chip)) droplevels(as.factor(data[[chip]])) else NULL
+  within <- NULL
+  if (fixed) {
+    chipv <- .chip_label(chipv, "fixed"); within <- .chip_within(chipv)
+    num <- function(v) is.numeric(data[[v]]) || is.logical(data[[v]]) || is.factor(data[[v]])
+    flat <- Filter(function(v) num(v) && .chip_flat(data[[v]], chipv), unique(c(columns, covariates, mcv)))
+    bad <- intersect(flat, columns)
+    if (length(bad)) stop("'", paste(bad, collapse = "', '"), "' does not vary within chips, so its paths cannot be estimated with ",
+                          "chip_effect = \"fixed\"; use chip_effect = \"random\", and read the result as confounded with chip", call. = FALSE)
+    if (length(flat)) { message("covariate(s) constant within chips, already held by the chip effect: ", paste(flat, collapse = ", "))
+      covariates <- setdiff(covariates, flat); mcv <- setdiff(mcv, flat) }
+  }
   sysid <- stats::setNames(as.character(sets$systems$system_id), sets$systems$system_short)
   pol_tab <- if (inherits(sets$polarity, "dmsa_polarity")) sets$polarity$polarity else sets$polarity
   CVres <- if (length(mcv)) { CV <- cbind(1, as.matrix(data[, mcv, drop = FALSE])); mode(CV) <- "numeric"
     if (all(is.finite(CV))) CV else NULL } else NULL
-  tones <- list(); coverage <- list()
+  CVraw <- CVres
+  ## with one intercept per chip the technical terms are read within chips too
+  if (fixed && !is.null(CVres)) CVres <- cbind(1, .chip_columns(CVres[, -1L, drop = FALSE], chipv))
+  tones <- list(); coverage <- list(); raw <- list()
   if (need_tones) for (s in systems) {
     tt <- .paths_tones(s, ME, mapinfo$mp, cas, sysid, pol_tab, min_module_probes, module_weights, chipv, CVres,
                        module_score = module_score, anchor = anchor)
     tones[[s]] <- tt$tones; coverage[[s]] <- tt$coverage
+    if (!is.null(tt$pre)) raw[[s]] <- if (is.null(CVraw)) tt$pre else apply(tt$pre, 2, function(v) qr.resid(qr(CVraw), v))
   }
   dat2 <- data
   if (!is.null(chipv)) for (v in unique(c(columns, covariates))) dat2[[v]] <- .paths_qd(dat2[[v]], chipv)
@@ -222,14 +245,14 @@
   stratav <- if (!is.null(strata)) as.factor(data[[strata]]) else NULL
   covM <- if (length(covariates)) { M <- as.matrix(dat2[, covariates, drop = FALSE]); mode(M) <- "numeric"; M } else NULL
   rule <- sprintf("tones chip %s, residualised on %s; equations carry %s",
-                  if (is.null(chipv)) "untransformed" else "quasi-demeaned",
+                  if (is.null(chipv)) "untransformed" else if (fixed) "centered" else "quasi-demeaned",
                   if (length(mcv)) paste(sub("^\\.global_mean$", "global mean", mcv), collapse = " + ") else "nothing",
                   if (length(covariates)) paste(sub("^\\.global_mean$", "global mean", covariates), collapse = " + ") else "no covariates")
   list(data = data, dat2 = dat2, ME = ME, mp = mapinfo$mp, map_source = mapinfo$source, map_note = mapinfo$note,
        cas = cas, sets = sets, sysid = sysid, pol_tab = pol_tab, n = n, keep = keep, chipv = chipv,
        tones = tones, coverage = if (length(coverage)) do.call(rbind, coverage) else NULL,
        covM = covM, covariates = covariates, measure_covariates = mcv, CVres = CVres,
-       blocks = blockv, stratav = stratav, rule = rule,
+       blocks = blockv, stratav = stratav, rule = rule, within = within, raw_tones = raw, dropped = dropped,
        global_mean = if (is.null(gm)) NULL else gm$over, systems = systems, columns = columns,
        min_module_probes = min_module_probes, module_weights = module_weights, module_score = module_score, anchor = anchor)
 }

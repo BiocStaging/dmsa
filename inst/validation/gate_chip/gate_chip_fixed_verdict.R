@@ -1,0 +1,20 @@
+## Verdict of the third gate of the chip work. Lines: outline doc, "Third gate", written before the Mac run.
+here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])))
+e <- new.env(); sys.source(file.path(here, "gate_chip_fixed_read.R"), envir = e); a <- commandArgs(TRUE); Z <- e$rd(if (length(a)) a[1] else file.path(here, "gate_chip_fixed_out"))
+want <- c(paste0("D", 1:6), "Q1", "B1", "B2", paste0("L", 1:4), "X1", "X2", "C1", "C2", "E1", "E2"); options(width = 210)
+cat("Third gate of the chip work: chip_effect = \"fixed\" of dmsa ", Z[[1]]$dmsa, "\n", sep = "")
+if (!all(want %in% names(Z))) { cat("INCOMPLETE: cells missing: ", paste(setdiff(want, names(Z)), collapse = ", "), "\n", sep = ""); quit(status = 1) }
+Z <- Z[want]; T <- e$std_tab(Z); rownames(T) <- T$id; L <- e$lev_tab(Z); K <- e$cov_tab(Z); rownames(K) <- K$id; nm <- c("a", "b", "a3", "b3", "ie")
+e$show(T, paste0("bias_", rep(c("r", "f"), each = 5), "_", nm), "relative bias against the true score (r = random, f = fixed)"); e$show(T, paste0("se_", nm), "Monte Carlo SE of the fixed bias"); e$show(T, paste0("rej_", rep(c("r", "f"), each = 4), "_", nm[1:4]), "rejection at .05")
+cat("\nlevels: share of replicates with a p at or below .05\n"); print(format(L, digits = 3), row.names = FALSE); cat("\ncoverage of the 95% percentile interval, fixed\n"); print(format(K, digits = 3), row.names = FALSE)
+say <- function(k, txt, ok) cat(sprintf("line %d  %-100s %s\n", k, txt, if (isTRUE(ok)) "pass" else "FAIL")); cat("\n---- the lines ----\n")
+pick <- function(M, ids, cols) { v <- unlist(lapply(cols, function(k) stats::setNames(M[ids, k], paste(ids, sub("^(bias|rej)_f_", "", k))))); v[!is.na(v)] }
+v1 <- pick(T, c("D1", "D2", "D3", "D4", "D5", "D6", "Q1", "B1", "L1", "L3", "X1"), "bias_f_ie"); w <- which.max(abs(v1)); say(1, sprintf("indirect effect, 11 cells: largest bias %+.3f (%s; within .05)", v1[w], names(v1)[w]), all(abs(v1) <= .05))
+v2 <- pick(T, c("D1", "D2", "D3", "Q1"), c("bias_f_a3", "bias_f_b3")); w <- which.max(abs(v2)); say(2, sprintf("moderation of a and of b, 4 cells: largest bias %+.3f (%s; within .05)", v2[w], names(v2)[w]), all(abs(v2) <= .05))
+v3 <- c(pick(T, c("D4", "D5", "D6"), c("rej_f_a3", "rej_f_b3")), pick(T, c("B2", "L2", "L4", "X2"), c("rej_f_a", "rej_f_b"))); say(3, sprintf("null paths, 14 tests: reject in %.3f (%s) to %.3f (%s) (.030 to .070)", min(v3), names(v3)[which.min(v3)], max(v3), names(v3)[which.max(v3)]), all(v3 >= .030 & v3 <= .070))
+say(4, sprintf("coverage of the 95%% interval: %.3f (C1), %.3f (C2) (at least .92)", K["C1", "coverage"], K["C2", "coverage"]), all(K$coverage >= .92))
+f <- L[L$id == "E1" & L$chip == "fixed", c("module", "gene", "probe", "tree")]; say(5, sprintf("levels, no effect: at least one unit named at a level in at most %.3f, over the tree %.3f (at most .070)", max(f[1:3]), f$tree), all(f <= .070))
+fl <- vapply(Z, function(z) z$failed / z$reps, 0); say(6, sprintf("failed fits: at most %.4f of a cell (%s; 1%%)", max(fl), names(fl)[which.max(fl)]), all(fl <= .01))
+cat("\n---- reported, no line ----\n"); cat("power for a moderation, random then fixed: ", paste(vapply(c("D1", "D2", "D3"), function(i) sprintf("%s a %.3f, %.3f, b %.3f, %.3f", i, T[i, "rej_r_a3"], T[i, "rej_f_a3"], T[i, "rej_r_b3"], T[i, "rej_f_b3"]), ""), collapse = "; "), "\n", sep = "")
+cat(sprintf("predictor 90%% between chips: bias of a and of the indirect effect, random %+.3f, %+.3f; fixed %+.3f, %+.3f\n", T["X1", "bias_r_a"], T["X1", "bias_r_ie"], T["X1", "bias_f_a"], T["X1", "bias_f_ie"]))
+utils::write.csv(T, file.path(here, "gate_chip_fixed_table.csv"), row.names = FALSE); cat("GATE-CHIP-FIXED-READ\n")

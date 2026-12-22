@@ -353,7 +353,8 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
   paths <- .mr_paths_df(x); idx <- .mr_indices_df(x); cond <- .mr_cond_df(x)
   tabs <- list(paths = paths, indices = idx, conditional_indirect = cond,
                measurement = .mr_meas_df(x), bootstrap = .mr_ci_df(x),
-               coverage = x$coverage, outcome = .bin_table(x))
+               coverage = x$coverage, outcome = .bin_table(x),
+               chip_check = x$chip$check, chip_both_treatments = x$chip$beside)
   ## 0.99.32: one table per opened system, every unit of every level
   if (!is.null(x$levels)) for (s in names(x$levels)) {
     tabs[[paste0("levels_", s)]] <- x$levels[[s]]$table

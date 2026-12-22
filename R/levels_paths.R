@@ -79,7 +79,7 @@
 ## A permutation leaves the mean of the residuals unchanged, so the permuted
 ## outcome is centred once. Agreement with a one-at-a-time loop is to
 ## rounding error (tested).
-.lv_stream_fl <- function(D, S, Sobs, xn, yn, term, n, perms, pivot = "hc") {
+.lv_stream_fl <- function(D, S, Sobs, xn, yn, term, n, perms, pivot = "hc", lost = 0L) {
   Sraw <- if (is.null(Sobs)) S else Sobs
   Sxx <- S[xn, xn, drop = FALSE]
   Sxxi <- tryCatch(solve(Sxx), error = function(e)
@@ -105,9 +105,10 @@
     V <- Sxxi %*% crossprod(Sc) %*% Sxxi / (n - 1)^2
     seo <- sqrt(if (!is.finite(V[j, j]) || V[j, j] <= 0) 1e-12 else V[j, j])
   }
+  if (lost > 0L) seo <- seo * .med_lost(n, kk, lost)         # as .med_fl()
   tobs <- bo[j] / seo
   if (is.null(perms))
-    return(list(t = tobs, p = NA_real_, b = bo[j], se = seo, degenerate = 0L, tn = NULL, df = n - kk))
+    return(list(t = tobs, p = NA_real_, b = bo[j], se = seo, degenerate = 0L, tn = NULL, df = n - kk - lost))
   red <- setdiff(xn, term)
   fit <- if (length(red)) {
     rf <- .med_reg(Sraw, red, yn, n)
@@ -151,7 +152,7 @@
     tn[s0:s1] <- BM[j, ] / se
   }
   list(t = tobs, p = (1 + sum(abs(tn) >= abs(tobs))) / (B + 1),
-       b = bo[j], se = seo, degenerate = bad, tn = tn, df = n - kk)
+       b = bo[j], se = seo, degenerate = bad, tn = tn, df = n - kk - lost)
 }
 
 ## the units of one system below the system level, each with its measurement
@@ -227,8 +228,9 @@
 ## a unit measured again on the rows `ix` (a bootstrap resample), as it was
 ## measured on the full sample: the probe observed, a gene or module by its
 ## rung (`rung` fixed) or by the whole ladder (`rung = NULL`)
-.lv_remeasure <- function(u, ix, measurement, single_rel, composite = FALSE, rung = NULL) {
+.lv_remeasure <- function(u, ix, measurement, single_rel, composite = FALSE, rung = NULL, from = NULL, to = NULL) {
   Z <- u$ind[ix, , drop = FALSE]
+  if (!is.null(to)) Z <- .chip_redo(Z, from, to)
   if (u$level == "probe") {
     f <- as.numeric(Z)
     return(list(f = f - mean(f), V = 0, role = "O", model = "probe", omega = NA_real_, p = 1L,
@@ -301,13 +303,13 @@
   hook <- function(D, S, Sobs, xn, yn, tm, nn) {
     isy <- identical(yn, y)
     .lv_stream_fl(D, S, Sobs, xn, yn, tm, nn,
-                  if (!(tm %in% (if (isy) need_b else need_a))) NULL else if (isy) perms_b else perms_a, pivot)
+                  if (!(tm %in% (if (isy) need_b else need_a))) NULL else if (isy) perms_b else perms_a, pivot, lost = if (is.null(st$within)) 0L else st$within$lost)
   }
   res <- lapply(U, function(u) {
     mu <- meas; mu[[s]] <- u$meas
     tryCatch(.mm_core_v(mu, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn, B, blocks, bmode,
                         conditional_at, alpha_ssc, pivot = pivot, strata = stratav,
-                        theta_mm = if (u$level == "system") thm else NULL, fl_hook = hook),
+                        theta_mm = if (u$level == "system") thm else NULL, fl_hook = hook, within = st$within),
              error = function(e) NULL) })
   ok <- !vapply(res, is.null, logical(1))
   if (!any(ok)) return(NULL)
