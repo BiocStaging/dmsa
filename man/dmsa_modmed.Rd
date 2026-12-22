@@ -49,7 +49,8 @@ dmsa_modmed(
   level_role = c("m", "x", "w", "y"),
   units = NULL,
   level_correction = c("boca", "boca_conservative"),
-  confirm = NULL
+  confirm = NULL,
+  outcome_type = c("gaussian", "binary")
 )
 }
 \arguments{
@@ -280,6 +281,18 @@ for the number of units; naming a unit because it passed the screen
 makes its interval optimistic. Named units are kept when \code{units}
 filters the table. Nothing else in the result depends on
 \code{confirm}.}
+
+\item{outcome_type}{\code{"gaussian"} (default) or \code{"binary"}, as in
+\code{\link{dmsa_mediate}}: a linear probability model whose paths into
+the outcome are risk differences. \code{y} must then be an observed
+column of \code{data} (a logical, a two-level factor or 0/1): not a
+system, and not a composite with a reliability. The pivot must be
+\code{"hc"}; the homoscedastic pivot stays available in
+\code{sensitivities}. With the moderator in the outcome equation
+(\code{w_on = "b"} or \code{"both"}, or \code{direct_moderation}) the
+moderation is a statement about risk differences, and the result says
+so. The levels, the battery and \code{confirm} run as they do for a
+continuous outcome.}
 }
 \value{
 An object of class \code{dmsa_modmed}: the roles and their

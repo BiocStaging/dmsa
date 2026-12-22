@@ -39,7 +39,8 @@ dmsa_mediate(
   level_role = c("m", "x", "w", "y"),
   units = NULL,
   level_correction = c("boca", "boca_conservative"),
-  confirm = NULL
+  confirm = NULL,
+  outcome_type = c("gaussian", "binary")
 )
 }
 \arguments{
@@ -186,6 +187,29 @@ estimates (its p there is on the permutation streams the units share).
 \code{levels = "system"} skips them. \code{confirm} names units that
 get a bootstrap interval when \code{boot > 0}; the sensitivity battery
 for a unit is an argument of \code{dmsa_modmed()}.}
+
+\item{outcome_type}{\code{"gaussian"} (default: a continuous outcome, and
+every call before 0.99.38) or \code{"binary"}. A binary outcome is a
+logical column, a factor with two levels (the second level is the
+event) or a numeric column of 0 and 1; anything else is refused. The
+model is then a linear probability model. The estimator and its tests
+are the same; every path into the outcome, every indirect effect and
+every conditional indirect effect is a risk difference, per SD of a
+latent predictor and per unit of an observed one. The result gains
+\code{$outcome_type} and \code{$binary}: the event, the counts of
+events and non-events, the prevalence, the share of fitted risks
+outside 0 to 1 (from the least-squares linear probability fit of the
+outcome on the measured columns) and notes. Fewer than 25 events or
+non-events draw a warning. The pivot must be \code{"hc"}. A bootstrap
+resample without both classes is drawn again and counted
+(\code{$ci$redrawn}). A two-valued outcome that is not declared is
+analyzed as continuous, with a message; nothing switches by itself.
+Checked in simulation in a logistic world (prevalence .10 to .50, n of
+150 to 400, mediator reliability .45 to .85; the scripts are in
+\code{inst/validation/gate_binary}): the permutation tests of the
+paths into the outcome ran at .03 to .07 for a nominal .05 (mean .05),
+and at a reliability of .70 with 25 or more events the corrected
+indirect effect lay within 5\% of its error-free estimate.}
 }
 \value{
 An object of class \code{dmsa_mediate}: per-system measurement

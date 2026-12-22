@@ -335,6 +335,17 @@
 #'   makes its interval optimistic. Named units are kept when \code{units}
 #'   filters the table. Nothing else in the result depends on
 #'   \code{confirm}.
+#' @param outcome_type \code{"gaussian"} (default) or \code{"binary"}, as in
+#'   \code{\link{dmsa_mediate}}: a linear probability model whose paths into
+#'   the outcome are risk differences. \code{y} must then be an observed
+#'   column of \code{data} (a logical, a two-level factor or 0/1): not a
+#'   system, and not a composite with a reliability. The pivot must be
+#'   \code{"hc"}; the homoscedastic pivot stays available in
+#'   \code{sensitivities}. With the moderator in the outcome equation
+#'   (\code{w_on = "b"} or \code{"both"}, or \code{direct_moderation}) the
+#'   moderation is a statement about risk differences, and the result says
+#'   so. The levels, the battery and \code{confirm} run as they do for a
+#'   continuous outcome.
 #' @references Boca SM, Sinha R, Cross AJ, Moore SC, Sampson JN (2014).
 #'   Testing multiple biological mediators simultaneously.
 #'   \emph{Bioinformatics} 30, 214-220. \doi{10.1093/bioinformatics/btt633}
@@ -388,8 +399,14 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
                         pivot = c("hc", "homoscedastic"), strata = NULL,
                         theta_mm = c("auto", "none"), sensitivities = NULL, B_sens = 1999L,
                         levels = c("system", "module", "gene", "probe"), level_role = c("m", "x", "w", "y"),
-                        units = NULL, level_correction = c("boca", "boca_conservative"), confirm = NULL) {
+                        units = NULL, level_correction = c("boca", "boca_conservative"), confirm = NULL,
+                        outcome_type = c("gaussian", "binary")) {
   measurement <- match.arg(measurement); perm_blocks <- match.arg(perm_blocks); pivot <- match.arg(pivot)
+  ## the outcome's type (0.99.38). "gaussian" is every call before 0.99.38 and returns what it returned
+  .ot <- .bin_type(outcome_type); outcome_type <- .ot$type
+  if (outcome_type == "binary" && pivot == "homoscedastic" && !.ot$internal)
+    stop("outcome_type = \"binary\" runs with pivot = \"hc\": a 0/1 outcome is heteroscedastic by construction. ",
+         "The homoscedastic pivot is available as a sensitivity (sensitivities = \"homoscedastic\").", call. = FALSE)
   levels <- match.arg(levels, c("system", "module", "gene", "probe"), several.ok = TRUE); level_role <- match.arg(level_role)
   level_correction <- match.arg(level_correction)
   map_level <- match.arg(map_level); module_weights <- match.arg(module_weights); module_score <- match.arg(module_score); pairs <- match.arg(pairs)
@@ -428,6 +445,12 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     list(name = v, kind = kind, role = role)
   })
   names(spec) <- vals
+  bin <- NULL
+  if (outcome_type == "binary") {
+    if (spec[[y]]$kind != "column" || spec[[y]]$role != "observed")
+      stop("outcome_type = \"binary\" needs `y` to be an observed column of data: not a system, and not a composite with a reliability", call. = FALSE)
+    bin <- .bin_code(data[[y]], y); data[[y]] <- bin$y
+  } else if (!.ot$internal && spec[[y]]$kind == "column" && .bin_two_valued(data[[y]])) .bin_hint(y, "y")
   crel <- if (length(composite_rel) == 1L && is.null(names(composite_rel))) stats::setNames(rep(composite_rel, length(vals)), vals) else {
     cr <- stats::setNames(rep(NA_real_, length(vals)), vals)
     for (r in names(composite_rel)) cr[letter == r] <- composite_rel[[r]]
@@ -450,6 +473,12 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
   bmode <- if (!is.null(blockv)) "exchange" else "within"
   stratav <- st$stratav
   covn <- sub("^\\.global_mean$", "global_mean", covariates); if (!is.null(covM)) colnames(covM) <- covn
+  y01 <- NULL
+  if (!is.null(bin)) {
+    y01 <- as.numeric(st$data[[y]]); bin <- .bin_record(y01, y, bin)
+    bin$notes <- c(.bin_small(bin), if (!is.null(w) && (w_on %in% c("b", "both") || direct_moderation)) .bin_stage2)
+    if (!.ot$internal && !is.null(.bin_small(bin))) warning("binary outcome '", y, "': ", .bin_small(bin), call. = FALSE)
+  }
 
   ## -- measurement and structural stage ---------------------------------
   meas <- lapply(vals, function(v) .mm_measure_role(v, spec[[v]], tones, dat2, measurement, single_rel, crel, n))
@@ -462,6 +491,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
   }
   core <- .mm_core_v(meas, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn,
                      B, blocks, bmode, conditional_at, alpha_ssc, pivot = pivot, strata = stratav, theta_mm = thm)
+  if (!is.null(bin)) bin$outside01 <- .bin_outside(y01, meas[[y]]$f, .bin_design(core$terms$Y_model, meas, covM))
 
   ## -- full-pipeline bootstrap, rung fixed ---------------------------------
   ci <- NULL
@@ -472,10 +502,11 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     obs <- est_of(core)
     BM <- matrix(NA_real_, boot, length(obs), dimnames = list(NULL, names(obs)))
     brows <- if (!is.null(blockv)) split(seq_len(n), blockv) else NULL
-    stepped <- 0L
+    stepped <- 0L; redrawn <- 0L
     for (bb in seq_len(boot)) {
       ix <- if (is.null(brows)) sample.int(n, n, replace = TRUE) else
         unlist(brows[sample.int(length(brows), length(brows), replace = TRUE)], use.names = FALSE)
+      if (!is.null(bin)) { rd <- .bin_redraw(ix, y01, brows, n); ix <- rd$ix; redrawn <- redrawn + rd$n }
       cc <- tryCatch({
         tb <- lapply(tones, function(TT) { mw <- attr(TT, "mod_w"); T2 <- TT[ix, , drop = FALSE]; attr(T2, "mod_w") <- mw; T2 })
         mb <- lapply(vals, function(v) .mm_measure_role(v, spec[[v]], tb, dat2[ix, , drop = FALSE], measurement, single_rel, crel, length(ix), rung = rungs[[v]]))
@@ -490,6 +521,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     lo <- apply(BM[ok, , drop = FALSE], 2, stats::quantile, 0.025); hi <- apply(BM[ok, , drop = FALSE], 2, stats::quantile, 0.975)
     ci <- list(percentile = cbind(lower = lo, upper = hi), basic = cbind(lower = 2 * obs - hi, upper = 2 * obs - lo),
                estimate = obs, n_ok = sum(ok), draws = boot, rung = boot_rung, stepped = stepped)
+    if (!is.null(bin)) ci$redrawn <- redrawn
   }
 
   ## -- the sensitivity battery: the same call, one change each, at B_sens ---
@@ -497,6 +529,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
   if (length(sensitivities)) {
     sensitivities <- match.arg(sensitivities, c("homoscedastic", "unrestricted", "composite_rel", "quadratic", "global_mean_off"), several.ok = TRUE)
     base <- .args; base$boot <- 0L; base$B <- B_sens; base$levels <- "system"; base$confirm <- NULL
+    base$outcome_type <- .bin_internal(outcome_type)   # the messages and guards of the outcome's type were applied above
     ## units named in `confirm` go through the same battery: each re-run
     ## keeps the levels for those units alone (they run last inside the
     ## re-run, so the system rows of the battery are what they always were)
@@ -557,6 +590,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     if (!is.null(cf$sensitivities)) { rownames(cf$sensitivities) <- NULL; attr(cf$sensitivities, "B") <- B_sens }
     if (boot > 0L) {
       s_rel <- if (spec[[s]]$role == "composite") crel[[s]] else single_rel; s_comp <- spec[[s]]$role == "composite"
+      redrawn_u <- 0L
       cf$intervals <- do.call(rbind, lapply(cu, function(u) {
         mu <- meas; mu[[s]] <- u$meas
         ob <- est_of(.mm_core_v(mu, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn, 0L, NULL, "within", conditional_at, alpha_ssc))
@@ -564,6 +598,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
         for (bb in seq_len(boot)) {
           ix <- if (is.null(brows)) sample.int(n, n, replace = TRUE) else
             unlist(brows[sample.int(length(brows), length(brows), replace = TRUE)], use.names = FALSE)
+          if (!is.null(bin)) { rd <- .bin_redraw(ix, y01, brows, n); ix <- rd$ix; redrawn_u <<- redrawn_u + rd$n }
           cc <- tryCatch({
             tb <- lapply(tones, function(TT) { mw <- attr(TT, "mod_w"); T2 <- TT[ix, , drop = FALSE]; attr(T2, "mod_w") <- mw; T2 })
             mb <- lapply(vals, function(v) .mm_measure_role(v, spec[[v]], tb, dat2[ix, , drop = FALSE], measurement, single_rel, crel, length(ix), rung = rungs[[v]]))
@@ -581,12 +616,13 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
                    n_ok = sum(okb), stringsAsFactors = FALSE)
       }))
       rownames(cf$intervals) <- NULL; cf$draws <- boot
+      if (!is.null(bin)) cf$redrawn <- redrawn_u
     }
     lv[[s]]$confirm <- cf
   }
   if (!is.null(lv)) for (s in names(lv)) { lv[[s]]$confirm_units <- NULL; lv[[s]]$confirm_found <- NULL }
 
-  structure(list(
+  out <- structure(list(
     call = cl, n = n, B = B, x = x, m = m, w = w, y = y, w_on = w_on,
     direct_moderation = direct_moderation, quadratic = quadratic,
     roles = stats::setNames(vapply(vals, function(v) meas[[v]]$role, character(1)), vals),
@@ -606,6 +642,9 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     scales = sqrt(pmax(diag(core$moments$S), 0)),
     moments = list(shrink = core$moments$shrink, lambda_triggered = core$moments$lambda_triggered)),
     class = "dmsa_modmed")
+  ## a binary outcome adds two elements; a continuous one returns the list as it always was
+  if (!is.null(bin)) { out$outcome_type <- "binary"; out$binary <- bin }
+  out
 }
 
 #' @export
@@ -615,6 +654,7 @@ print.dmsa_modmed <- function(x, ...) {
   cat("General O/L moderated mediation - ", stage, if (x$direct_moderation) " + direct-effect moderation" else "", if (x$quadratic) " + quadratic safeguard" else "", "\n", sep = "")
   cat(sprintf("  n = %d   B = %d permutations   blocks: %s   pivot: %s%s\n", x$n, x$B, x$perm_blocks, x$pivot, if (!is.null(x$strata)) paste0("   strata: ", x$strata) else ""))
   if (!is.null(x$rule)) cat("  rule: ", x$rule, "\n  map:  ", x$map_source, if (!is.null(x$map_note)) paste0(" (", x$map_note, ")") else "", "\n", sep = "")
+  .bin_print(x)
   cat("  roles:\n")
   for (v in names(x$roles)) {
     ms <- x$measurement[[v]]
@@ -628,7 +668,8 @@ print.dmsa_modmed <- function(x, ...) {
     cat(sprintf("  collinearity %-8s max VIF %.1f (%s)  condition no. %.1f%s\n", mdl, max(v), names(v)[which.max(v)], x$collinearity[[mdl]]$kappa, flag))
   }
   cat("  structural paths (Freedman-Lane p):\n")
-  for (nm in names(x$paths)) { p <- x$paths[[nm]]; cat(sprintf("    %-20s b = %+.3f (SE %.3f)  p = %.4f\n", nm, p$b, p$se, p$p)) }
+  for (nm in names(x$paths)) { p <- x$paths[[nm]]; cat(sprintf("    %-20s b = %+.3f (SE %.3f)  p = %.4f%s\n", nm, p$b, p$se, p$p,
+                                                          if (!is.null(x$binary) && .bin_ypath(nm)) "   risk difference" else "")) }
   cat("  indices:\n")
   for (nm in names(x$indices)) { i <- x$indices[[nm]]
     cat(sprintf("    %-6s est = %+.4f  p = %.4f   %s\n", nm, i$est, i$p_js, i$kind))
@@ -636,14 +677,15 @@ print.dmsa_modmed <- function(x, ...) {
       cat(sprintf("      %-5s %+.4f  p_js = %.4f  p_holm = %.4f\n", k, i$products[[k]], i$p_products[[k]], i$p_holm[[k]])) }
   if (!is.null(x$theta_mm)) for (k in names(x$theta_mm)) { th <- x$theta_mm[[k]]
     cat(sprintf("  connected measurement %s: theta %.3f (ratio %.2f, phi %.2f) - %s\n", k, th$theta, th$ratio, th$phi, th$note)) }
-  if (!is.null(x$w)) { cat("  conditional indirect effect:\n"); cd <- x$conditional; for (i in seq_len(nrow(cd)))
+  if (!is.null(x$w)) { cat(if (is.null(x$binary)) "  conditional indirect effect:\n" else "  conditional indirect effect (risk difference):\n"); cd <- x$conditional; for (i in seq_len(nrow(cd)))
     cat(sprintf("    %sW = %+.1f SD   theta = %+.4f\n", if ("x" %in% names(cd)) sprintf("%s -> %s   ", cd$x[i], cd$m[i]) else "", cd$w_sd[i], cd$indirect[i])) }
   if (!is.null(x$sensitivities)) { cat(sprintf("  sensitivities (B = %d):\n", attr(x$sensitivities, "B"))); sn <- x$sensitivities
     for (md in unique(sn$model)) { k <- sn$model == md & !is.na(sn$term) & grepl("^(IE|IMM)", sn$term)
       cat(sprintf("    %-16s %s\n", md, if (any(k)) paste(sprintf("%s %+.3f (p %.3f)", sn$term[k], sn$estimate[k], sn$p[k]), collapse = "; ") else "failed")) } }
   .lv_print(x)
   if (!is.null(x$ci))
-    cat(sprintf("  bootstrap: %d/%d full-pipeline resamples usable, rung %s%s (percentile and basic CIs stored)\n",
-                x$ci$n_ok, x$ci$draws, x$ci$rung, if (x$ci$stepped) sprintf(", %d draws stepped down a rung", x$ci$stepped) else ""))
+    cat(sprintf("  bootstrap: %d/%d full-pipeline resamples usable, rung %s%s%s (percentile and basic CIs stored)\n",
+                x$ci$n_ok, x$ci$draws, x$ci$rung, if (x$ci$stepped) sprintf(", %d draws stepped down a rung", x$ci$stepped) else "",
+                if (!is.null(x$ci$redrawn)) sprintf(", %d resample(s) without both outcome classes drawn again", x$ci$redrawn) else ""))
   invisible(x)
 }

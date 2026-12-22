@@ -48,7 +48,7 @@ dmsa_n_slope <- function(r, power = 0.80, rel_x = 1, rel_y = 1, k = 0, alpha = 0
 
 ## one simulated cell of the moderated-mediation model through the package core
 .power_modmed_cell <- function(n, a1, a3, b1, b3, a2, c1, c2, rxw, rel, w_on, quadratic, k_cov, families,
-                               mode, B, alpha, moderator = TRUE) {
+                               mode, B, alpha, moderator = TRUE, outcome_type = "gaussian", prevalence = NULL) {
   ## family blocks: INDEPENDENT family components in X, M and Y (within-family
   ## correlation of every variable, ICC ~ .36 / .16 / .16, no confounding of
   ## the paths - the blocks change the exchangeable unit, not the estimand)
@@ -56,7 +56,15 @@ dmsa_n_slope <- function(r, power = 0.80, rel_x = 1, rel_y = 1, k = 0, alpha = 0
   X <- if (families) .6 * ux + .8 * stats::rnorm(n) else stats::rnorm(n); X <- X / stats::sd(X)
   W <- rxw * X + sqrt(1 - rxw^2) * stats::rnorm(n)
   M <- a1 * X + a2 * W + a3 * X * W; M <- M + stats::rnorm(n) * sqrt(max(1 - stats::var(M), .2)) + .4 * um
-  Y <- b1 * M + c1 * X + c2 * W + b3 * M * W; Y <- Y + stats::rnorm(n) * sqrt(max(1 - stats::var(Y), .2)) + .4 * uy
+  Y <- b1 * M + c1 * X + c2 * W + b3 * M * W
+  if (outcome_type == "binary") {
+    ## the logistic world of the binary gate (inst/validation/gate_binary): the paths into Y are log-odds, the
+    ## intercept is solved for the prevalence, and the 0/1 outcome is observed without error
+    lp <- Y + .5 * uy
+    a0 <- stats::uniroot(function(a) mean(stats::plogis(a + lp)) - prevalence, c(-20, 20))$root
+    Y <- stats::rbinom(n, 1, stats::plogis(a0 + lp))
+    if (stats::var(Y) == 0) stop("no variation in the outcome")
+  } else Y <- Y + stats::rnorm(n) * sqrt(max(1 - stats::var(Y), .2)) + .4 * uy
   mk <- function(v, rho) {                     # the engine's composite role: f / sqrt(rel * var), V = (1 - rel) / rel
     if (rho >= 1) return(list(f = v - mean(v), V = 0))
     z <- v + stats::rnorm(n, 0, sqrt(stats::var(v) * (1 - rho) / rho)); f <- z - mean(z)
@@ -116,6 +124,15 @@ dmsa_n_slope <- function(r, power = 0.80, rel_x = 1, rel_y = 1, k = 0, alpha = 0
 #'   and leaves the session's random-number state unchanged; \code{NULL}
 #'   draws from the session's stream and advances it, as \code{sample()}
 #'   does.
+#' @param outcome_type \code{"gaussian"} (default) or \code{"binary"}. With
+#'   \code{"binary"} the outcome is drawn in the logistic world of the
+#'   package's binary gate, \code{logit P(Y = 1) = a0 + b1 M + c1 X + c2 W +
+#'   b3 MW}, with \code{a0} solved for \code{prevalence}, and is analyzed as
+#'   \code{dmsa_modmed(outcome_type = "binary")} analyzes it. \code{b1},
+#'   \code{b3}, \code{c1} and \code{c2} are then log-odds per unit; the
+#'   estimates of \code{b1} and \code{b3} are risk differences, so their
+#'   truth row is \code{NA}; and \code{rel["Y"]} must be 1.
+#' @param prevalence the share of events, for \code{outcome_type = "binary"}.
 #' @return a \code{dmsa_power} object: \code{$power} (a1, a3, b1, b3, IE, IMM),
 #'   \code{$estimates} (mean corrected estimates against the truth),
 #'   \code{$design}.
@@ -127,13 +144,20 @@ dmsa_n_slope <- function(r, power = 0.80, rel_x = 1, rel_y = 1, k = 0, alpha = 0
 dmsa_power_modmed <- function(n, a1, a3 = 0, b1, b3 = 0, a2 = 0.2, c1 = 0.2, c2 = 0.1, rxw = 0.3,
                               rel = c(X = 0.7, M = 0.7, W = 1, Y = 1), w_on = c("both", "a", "b"),
                               quadratic = FALSE, k_cov = 0L, families = FALSE, reps = 500L,
-                              mode = c("t", "perm"), B = 199L, alpha = 0.05, seed = 1L, moderator = TRUE) {
-  w_on <- match.arg(w_on); mode <- match.arg(mode)
+                              mode = c("t", "perm"), B = 199L, alpha = 0.05, seed = 1L, moderator = TRUE,
+                              outcome_type = c("gaussian", "binary"), prevalence = NULL) {
+  w_on <- match.arg(w_on); mode <- match.arg(mode); outcome_type <- match.arg(outcome_type)
   if (!moderator) { a3 <- 0; b3 <- 0; a2 <- 0; c2 <- 0; w_on <- "a" }   # no W in the world or the model
   rel0 <- c(X = 0.7, M = 0.7, W = 1, Y = 1); rel0[names(rel)] <- rel; rel <- rel0
+  if (outcome_type == "binary") {
+    if (is.null(prevalence) || length(prevalence) != 1L || !is.finite(prevalence) || prevalence <= 0 || prevalence >= 1)
+      stop("outcome_type = \"binary\" needs `prevalence`, the share of events, between 0 and 1", call. = FALSE)
+    if (rel[["Y"]] != 1) stop("a binary outcome is observed without error: rel[\"Y\"] must be 1", call. = FALSE)
+  } else if (!is.null(prevalence)) stop("`prevalence` is for outcome_type = \"binary\"", call. = FALSE)
   if (!is.null(seed)) withr::local_seed(seed)   # same draws; the caller's RNG state restored on exit
   R <- t(vapply(seq_len(reps), function(r) tryCatch(
-    .power_modmed_cell(n, a1, a3, b1, b3, a2, c1, c2, rxw, rel, w_on, quadratic, k_cov, families, mode, B, alpha, moderator),
+    .power_modmed_cell(n, a1, a3, b1, b3, a2, c1, c2, rxw, rel, w_on, quadratic, k_cov, families, mode, B, alpha, moderator,
+                       outcome_type, prevalence),
     error = function(e) rep(NA_real_, 11)), numeric(11)))
   colnames(R) <- c("a1", "a3", "b1", "b3", "IE", "IMM", "est_a1", "est_a3", "est_b1", "est_b3", "shrink")
   ok <- !is.na(R[, "IE"]) & (!moderator | !is.na(R[, "IMM"]))
@@ -142,11 +166,17 @@ dmsa_power_modmed <- function(n, a1, a3 = 0, b1, b3 = 0, a2 = 0.2, c1 = 0.2, c2 
   if (!moderator) pw[c("a3", "b3", "IMM")] <- NA_real_
   est <- rbind(truth = c(a1 = a1, a3 = a3, b1 = b1, b3 = b3), mean_estimate = colMeans(R[ok, 7:10, drop = FALSE]))
   colnames(est) <- c("a1", "a3", "b1", "b3")
-  structure(list(method = if (!moderator) "mediation" else "moderated mediation", power = pw, estimates = est,
+  ## binary: b1 and b3 go in as log-odds and come out as risk differences, so the two rows are not on one scale
+  if (outcome_type == "binary") est["truth", c("b1", "b3")] <- NA_real_
+  out <- structure(list(method = if (!moderator) "mediation" else "moderated mediation", power = pw, estimates = est,
                  guard_rate = mean(R[ok, "shrink"] < 1), reps_ok = sum(ok),
                  design = list(n = n, a1 = a1, a3 = a3, b1 = b1, b3 = b3, a2 = a2, c1 = c1, c2 = c2, rxw = rxw, rel = rel, w_on = w_on,
                                quadratic = quadratic, k_cov = k_cov, families = families, reps = reps, mode = mode, B = if (mode == "perm") B else NA, alpha = alpha, moderator = moderator)),
             class = "dmsa_power")
+  ## a binary outcome adds to the design; a continuous one returns the object as it always was
+  if (outcome_type == "binary") { out$design$outcome_type <- "binary"; out$design$prevalence <- prevalence
+    out$design$b_logit <- c(b1 = b1, b3 = b3, c1 = c1, c2 = c2) }
+  out
 }
 
 #' Sample size for a target power of the moderated-mediation index (or any estimand)
@@ -158,7 +188,7 @@ dmsa_power_modmed <- function(n, a1, a3 = 0, b1, b3 = 0, a2 = 0.2, c1 = 0.2, c2 
 #' @param n_range the search bracket for \code{n}.
 #' @param reps replicates per evaluation.
 #' @param ... further arguments to \code{\link{dmsa_power_modmed}} (paths,
-#'   reliabilities, \code{w_on}, ...).
+#'   reliabilities, \code{w_on}, \code{outcome_type} with \code{prevalence}, ...).
 #' @return the smallest n on a grid of 10 reaching \code{power} (with the power found).
 #' @examples
 #' ## the smallest n (grid of 10) for 80% power of the indirect effect
@@ -294,6 +324,8 @@ print.dmsa_power <- function(x, ...) {
   cat(sprintf("  paths (latent scale): a1 %.2f  a3 %.2f  b1 %.2f  b3 %.2f   w_on %s%s   rel X %.2f M %.2f W %.2f Y %.2f%s%s\n",
               d$a1, d$a3, d$b1, d$b3, d$w_on, if (d$quadratic) " + quadratic safeguard" else "", d$rel[["X"]], d$rel[["M"]], d$rel[["W"]], d$rel[["Y"]],
               if (d$k_cov > 0) sprintf("   %d covariates", d$k_cov) else "", if (d$families) "   family blocks" else ""))
+  if (identical(d$outcome_type, "binary"))
+    cat(sprintf("  outcome: binary, prevalence %.2f, logistic world: b1, b3, c1 and c2 are log-odds per unit; the estimates of b1 and b3 are risk differences\n", d$prevalence))
   cat("  power: ", paste(sprintf("%s %.2f", names(x$power), x$power), collapse = "   "), "\n", sep = "")
   cat("  mean estimate / truth: ", paste(sprintf("%s %.3f/%.2f", colnames(x$estimates), x$estimates["mean_estimate", ], x$estimates["truth", ]), collapse = "   "),
       sprintf("   guard fired in %.0f%% of reps\n", 100 * x$guard_rate), sep = "")

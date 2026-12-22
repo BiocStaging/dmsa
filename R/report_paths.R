@@ -45,6 +45,13 @@
     d$b_std <- ifelse(is.na(num) | is.na(den) | den == 0, NA_real_,
                       d$b * num / den)
   }
+  ## a binary outcome (0.99.38): the paths into it are risk differences, and
+  ## a standardized coefficient is not written for them
+  if (!is.null(x$binary)) {
+    yp <- .bin_ypath(d$path)
+    d$scale <- ifelse(yp, "risk difference", "linear")
+    if (!is.null(d$b_std)) d$b_std[yp] <- NA_real_
+  }
   d
 }
 
@@ -309,7 +316,11 @@ print.dmsa_path_report <- function(x, ...) {
 #' same three things for that result: \code{tables/} (csv, html and, with
 #' \pkg{gt}, docx), \code{figures/} and \code{summary.md}, which opens with
 #' the call that produced them. Nothing is recomputed: every number written
-#' is one the method already estimated.
+#' is one the method already estimated. For a binary outcome
+#' (\code{outcome_type = "binary"}) the report adds the table \code{outcome}
+#' (event, counts, prevalence, fitted risks outside 0 to 1), marks the scale
+#' of every path in \code{paths}, and says in the summary that the paths
+#' into the outcome are risk differences.
 #'
 #' @param frame A \code{dmsa_frame}, or the result of a structural method.
 #' @param outdir Where to write (methods only; the frame carries its own
@@ -342,7 +353,7 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
   paths <- .mr_paths_df(x); idx <- .mr_indices_df(x); cond <- .mr_cond_df(x)
   tabs <- list(paths = paths, indices = idx, conditional_indirect = cond,
                measurement = .mr_meas_df(x), bootstrap = .mr_ci_df(x),
-               coverage = x$coverage)
+               coverage = x$coverage, outcome = .bin_table(x))
   ## 0.99.32: one table per opened system, every unit of every level
   if (!is.null(x$levels)) for (s in names(x$levels)) {
     tabs[[paste0("levels_", s)]] <- x$levels[[s]]$table
@@ -357,7 +368,8 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
     .mr_fig_forest(paths, "b", "se", "path", "p",
                    file.path(outdir, "figures", "paths"), stub,
                    "Structural paths (Freedman-Lane p)",
-                   "b (per latent SD where the role is latent)"),
+                   if (is.null(x$binary)) "b (per latent SD where the role is latent)" else
+                     "b (per latent SD where the role is latent; into the outcome: risk difference)"),
     if (!is.null(idx))
       .mr_fig_forest(idx, "estimate", NULL, "index", "p_js",
                      file.path(outdir, "figures", "indices"), stub,
@@ -374,6 +386,9 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
                                          unlist(x$roles)), collapse = ", ")),
     sprintf("- map: %s", x$map_source %||% "not recorded"),
     sprintf("- measurement rule: %s", x$rule %||% "not recorded"),
+    if (!is.null(x$binary))
+      sprintf("- outcome: %s, binary (event = %s): %d events, %d non-events, prevalence %.3f; a linear probability model",
+              x$binary$outcome, x$binary$event, x$binary$events, x$binary$nonevents, x$binary$prevalence),
     if (!is.null(x$moments) && isTRUE(x$moments$lambda_triggered))
       sprintf("- NOTE: offsets shrunk to %.2f of the full correction to keep the moment matrix positive definite",
               x$moments$shrink))
@@ -381,6 +396,13 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
     "- Existence is read from the permutation p, magnitude from the corrected estimate with its interval.",
     "- An index is tested by joint significance: every factor must reject.",
     "- Latent roles carry the measurement offsets; a path between two tones is on the true-score scale.",
+    if (!is.null(x$binary)) c(
+      "- The outcome is binary: every path into it, every indirect effect and every conditional indirect effect is a risk difference (per SD of a latent or composite predictor, per unit of an observed one).",
+      if (is.finite(x$binary$outside01))
+        sprintf("- Fitted risks outside 0 to 1: %.1f%% of rows, from the least-squares linear probability fit of the outcome on the measured columns.", 100 * x$binary$outside01),
+      if (!is.null(x$ci$redrawn))
+        sprintf("- Bootstrap: %d resample(s) without both outcome classes were drawn again.", x$ci$redrawn),
+      paste0("- NOTE: ", x$binary$notes, ".")[seq_along(x$binary$notes)]),
     if (!is.null(x$w))
       "- An interaction claim should also survive the quadratic safeguard (`quadratic = TRUE`).",
     if (!is.null(x$levels)) c(

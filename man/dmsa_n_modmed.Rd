@@ -22,7 +22,7 @@ dmsa_n_modmed(
 \item{reps}{replicates per evaluation.}
 
 \item{...}{further arguments to \code{\link{dmsa_power_modmed}} (paths,
-reliabilities, \code{w_on}, ...).}
+reliabilities, \code{w_on}, \code{outcome_type} with \code{prevalence}, ...).}
 }
 \value{
 the smallest n on a grid of 10 reaching \code{power} (with the power found).

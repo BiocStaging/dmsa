@@ -88,7 +88,11 @@ structural methods - \code{\link{dmsa_mediate}}, \code{\link{dmsa_modmed}},
 same three things for that result: \code{tables/} (csv, html and, with
 \pkg{gt}, docx), \code{figures/} and \code{summary.md}, which opens with
 the call that produced them. Nothing is recomputed: every number written
-is one the method already estimated.
+is one the method already estimated. For a binary outcome
+(\code{outcome_type = "binary"}) the report adds the table \code{outcome}
+(event, counts, prevalence, fitted risks outside 0 to 1), marks the scale
+of every path in \code{paths}, and says in the summary that the paths
+into the outcome are risk differences.
 }
 \details{
 For a \code{dmsa_frame} this is call 2 of the two-call interface:

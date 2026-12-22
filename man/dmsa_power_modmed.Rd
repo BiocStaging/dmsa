@@ -24,7 +24,9 @@ dmsa_power_modmed(
   B = 199L,
   alpha = 0.05,
   seed = 1L,
-  moderator = TRUE
+  moderator = TRUE,
+  outcome_type = c("gaussian", "binary"),
+  prevalence = NULL
 )
 }
 \arguments{
@@ -62,6 +64,17 @@ does.}
 
 \item{moderator}{\code{FALSE} drops W from the model (plain mediation:
 \code{M ~ X}, \code{Y ~ M + X}, read \code{IE}).}
+
+\item{outcome_type}{\code{"gaussian"} (default) or \code{"binary"}. With
+\code{"binary"} the outcome is drawn in the logistic world of the
+package's binary gate, \code{logit P(Y = 1) = a0 + b1 M + c1 X + c2 W +
+b3 MW}, with \code{a0} solved for \code{prevalence}, and is analyzed as
+\code{dmsa_modmed(outcome_type = "binary")} analyzes it. \code{b1},
+\code{b3}, \code{c1} and \code{c2} are then log-odds per unit; the
+estimates of \code{b1} and \code{b3} are risk differences, so their
+truth row is \code{NA}; and \code{rel["Y"]} must be 1.}
+
+\item{prevalence}{the share of events, for \code{outcome_type = "binary"}.}
 }
 \value{
 a \code{dmsa_power} object: \code{$power} (a1, a3, b1, b3, IE, IMM),

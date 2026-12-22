@@ -1,0 +1,28 @@
+"id","group","n","prev","corner","direct_mod","judge","reps_ok","failed","events","chips","rej_a1","rej_a3","rej_b1","rej_IE","rej_IMM","bias_b1","bias_ab"
+"A001","A",152,0.1,"both paths null",FALSE,"level",1000,0,15.134,20,0.038,NA,0.041,0.001,NA,NA,NA
+"A002","A",152,0.1,"b null",FALSE,"level",1000,0,15.308,20,0.78,NA,0.043,0.031,NA,NA,NA
+"A003","A",152,0.1,"a null",FALSE,"level",1000,0,15.221,20,0.054,NA,0.281,0.012,NA,NA,NA
+"A004","A",400,0.1,"both paths null",FALSE,"level",1000,0,40.056,50,0.044,NA,0.053,0.002,NA,NA,NA
+"A005","A",400,0.1,"b null",FALSE,"level",1000,0,39.882,50,0.998,NA,0.05,0.05,NA,NA,NA
+"A006","A",400,0.1,"a null",FALSE,"level",1000,0,40.234,50,0.033,NA,0.626,0.02,NA,NA,NA
+"A007","A",248,0.1,"both paths true",FALSE,"bias",1000,0,24.783,32,0.948,NA,0.375,0.348,NA,-0.0451435605104352,-0.0809007888221873
+"A008","A",152,0.3,"both paths null",FALSE,"level",1000,0,45.48,20,0.044,NA,0.054,0,NA,NA,NA
+"A009","A",152,0.3,"b null",FALSE,"level",1000,0,45.509,20,0.767,NA,0.049,0.04,NA,NA,NA
+"A010","A",152,0.3,"a null",FALSE,"level",1000,0,45.699,20,0.039,NA,0.532,0.021,NA,NA,NA
+"A011","A",400,0.3,"both paths null",FALSE,"level",1000,0,119.88,50,0.053,NA,0.049,0.001,NA,NA,NA
+"A012","A",400,0.3,"b null",FALSE,"level",1000,0,120.293,50,0.996,NA,0.044,0.044,NA,NA,NA
+"A013","A",400,0.3,"a null",FALSE,"level",1000,0,119.755,50,0.057,NA,0.924,0.054,NA,NA,NA
+"A014","A",248,0.3,"both paths true",FALSE,"bias",1000,0,74.296,32,0.937,NA,0.703,0.659,NA,-0.0388871294997734,-0.0735498806861503
+"A015","A",152,0.5,"both paths null",FALSE,"level",1000,0,75.62,20,0.057,NA,0.048,0.002,NA,NA,NA
+"A016","A",152,0.5,"b null",FALSE,"level",1000,0,75.933,20,0.767,NA,0.04,0.033,NA,NA,NA
+"A017","A",152,0.5,"a null",FALSE,"level",1000,0,76.068,20,0.042,NA,0.58,0.025,NA,NA,NA
+"A018","A",400,0.5,"both paths null",FALSE,"level",1000,0,199.995,50,0.052,NA,0.064,0.001,NA,NA,NA
+"A019","A",400,0.5,"b null",FALSE,"level",1000,0,200.052,50,0.996,NA,0.048,0.048,NA,NA,NA
+"A020","A",400,0.5,"a null",FALSE,"level",1000,0,199.804,50,0.044,NA,0.95,0.04,NA,NA,NA
+"A021","A",248,0.5,"both paths true",FALSE,"bias",1000,0,123.839,32,0.958,NA,0.745,0.71,NA,-0.0400385531819174,-0.0751081844090955
+"B022","B",248,0.1,"b null, a3 true",FALSE,"level",1000,0,24.558,32,0.932,0.959,0.049,0.046,0.047,NA,NA
+"B023","B",248,0.1,"b null, a3 true",TRUE,"level",1000,0,24.643,32,0.939,0.951,0.047,0.044,0.043,NA,NA
+"B024","B",248,0.1,"b null, a3 true, XW acts on Y",TRUE,"level",1000,0,24.683,32,0.932,0.958,0.054,0.052,0.051,NA,NA
+"B025","B",248,0.3,"b null, a3 true",FALSE,"level",1000,0,74.184,32,0.945,0.96,0.049,0.044,0.045,NA,NA
+"B026","B",248,0.3,"b null, a3 true",TRUE,"level",1000,0,73.929,32,0.931,0.962,0.05,0.046,0.049,NA,NA
+"B027","B",248,0.3,"b null, a3 true, XW acts on Y",TRUE,"level",1000,0,74.427,32,0.937,0.955,0.039,0.036,0.036,NA,NA

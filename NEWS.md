@@ -1,3 +1,66 @@
+# dmsa 0.99.38
+
+Binary outcomes in mediation and moderated mediation (Decisions 70 to 72 of
+19 and 20 December 2026). The estimator and its tests are not changed, and a
+call with a continuous outcome returns what it returned: eleven blocks of
+seeded reference calls (results, printed output, report files, power) are
+identical under 0.99.36 and with this change.
+
+* **`outcome_type = "binary"`** in `dmsa_mediate()` and `dmsa_modmed()`; the
+  default is `"gaussian"`. The model is a linear probability model on the
+  corrected moments: an observed 0/1 column enters the core centered and
+  unscaled, as every observed column does, so every path into the outcome,
+  every indirect effect and every conditional indirect effect is a risk
+  difference, per SD of a latent predictor and per unit of an observed one.
+  A two-valued outcome that is not declared is analyzed as before, with one
+  message naming the argument; nothing switches by itself.
+* **Coding.** A logical column, a factor with two levels (the second level
+  is the event) or a numeric column of 0 and 1. The event is recorded and
+  printed. Anything else is refused.
+* **Guards.** A binary outcome is an observed column: not a system, and not
+  a composite with a reliability. The pivot is the
+  heteroscedasticity-consistent one; the homoscedastic pivot stays available
+  in `sensitivities`. `outcome_type = "logistic"` is refused with the reason
+  (it is an outcome type of `dmsa_frame()`).
+* **Output.** The result gains `$outcome_type` and `$binary`: the event, the
+  counts of events and non-events, the prevalence, the scale and notes. The
+  printed paths into the outcome are marked as risk differences.
+* **Diagnostics.** The share of fitted risks outside 0 to 1, from the
+  least-squares linear probability fit of the outcome on the measured
+  columns. A warning under 25 events or 25 non-events. A note when the
+  moderator is in the outcome equation: that moderation is a statement about
+  risk differences.
+* **Bootstrap.** A resample without events or without non-events is drawn
+  again and counted (`$ci$redrawn`; for confirmed units,
+  `$levels[[system]]$confirm$redrawn`).
+* **Power.** `dmsa_power_modmed()` and `dmsa_n_modmed()` take
+  `outcome_type = "binary"` with `prevalence`: the outcome is drawn in the
+  logistic world of the gate, the paths into it are log-odds, and the
+  estimates are risk differences.
+* **Report.** `dmsa_report()` writes the table `outcome`, a `scale` column
+  in `paths` (no standardized coefficient for a path into a binary outcome),
+  and the scale, counts and notes in `summary.md`.
+* **The four levels, the battery and `confirm`** run as they do for a
+  continuous outcome.
+* **Checked in simulation** before the argument was added
+  (`inst/validation/gate_binary`, with the lines written before each run): in
+  a logistic world at a prevalence of .10 to .50, n of 150 to 400 and a
+  mediator reliability of .45 to .85, the 81 permutation tests of a path into
+  the outcome at a true null ran at .027 to .068 (mean .0505; 106 of 108
+  cells passed their lines); at a reliability of .70 with 25 or more events
+  the corrected indirect effect lay within 5% of its error-free estimate.
+  With BeadChips of 8 and the chip transform, none of 30 path tests at a true
+  null lay above .064.
+* **Known limits.** A reliability fixed at .70 for a single score can be too
+  high after a chip adjustment (in simulation the indirect effect was then
+  7% too small, for a continuous outcome as well). Interval coverage was not
+  simulated. A logistic model for the confirmation of named units is planned
+  as 0.99.39, with its own gate.
+* Tests: `test-binary-outcome.R` (100 expectations). One existing test is
+  repaired: the source scan of `test-chip-propagation.R` stopped at character
+  1,000,000 (the default of `substring()`), and the package sources are now
+  longer than that, which hid a call site from it.
+
 # dmsa 0.99.36
 
 Two-time change inside `dmsa_frame()` and `dmsa_report()` (rulings 49 to 53 of

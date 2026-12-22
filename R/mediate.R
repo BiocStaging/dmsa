@@ -654,6 +654,28 @@
 #'   \code{levels = "system"} skips them. \code{confirm} names units that
 #'   get a bootstrap interval when \code{boot > 0}; the sensitivity battery
 #'   for a unit is an argument of \code{dmsa_modmed()}.
+#' @param outcome_type \code{"gaussian"} (default: a continuous outcome, and
+#'   every call before 0.99.38) or \code{"binary"}. A binary outcome is a
+#'   logical column, a factor with two levels (the second level is the
+#'   event) or a numeric column of 0 and 1; anything else is refused. The
+#'   model is then a linear probability model. The estimator and its tests
+#'   are the same; every path into the outcome, every indirect effect and
+#'   every conditional indirect effect is a risk difference, per SD of a
+#'   latent predictor and per unit of an observed one. The result gains
+#'   \code{$outcome_type} and \code{$binary}: the event, the counts of
+#'   events and non-events, the prevalence, the share of fitted risks
+#'   outside 0 to 1 (from the least-squares linear probability fit of the
+#'   outcome on the measured columns) and notes. Fewer than 25 events or
+#'   non-events draw a warning. The pivot must be \code{"hc"}. A bootstrap
+#'   resample without both classes is drawn again and counted
+#'   (\code{$ci$redrawn}). A two-valued outcome that is not declared is
+#'   analyzed as continuous, with a message; nothing switches by itself.
+#'   Checked in simulation in a logistic world (prevalence .10 to .50, n of
+#'   150 to 400, mediator reliability .45 to .85; the scripts are in
+#'   \code{inst/validation/gate_binary}): the permutation tests of the
+#'   paths into the outcome ran at .03 to .07 for a nominal .05 (mean .05),
+#'   and at a reliability of .70 with 25 or more events the corrected
+#'   indirect effect lay within 5\% of its error-free estimate.
 #' @return An object of class \code{dmsa_mediate}: per-system measurement
 #'   tables, path coefficient tables with permutation p per path, indices
 #'   of moderated mediation with joint-significance + Holm p, conditional
@@ -696,9 +718,12 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                          beta_input = TRUE, seed = NULL,
                          pivot = c("hc", "homoscedastic"), strata = NULL,
                          levels = c("system", "module", "gene", "probe"), level_role = c("m", "x", "w", "y"),
-                         units = NULL, level_correction = c("boca", "boca_conservative"), confirm = NULL) {
+                         units = NULL, level_correction = c("boca", "boca_conservative"), confirm = NULL,
+                         outcome_type = c("gaussian", "binary")) {
   measurement <- match.arg(measurement)
   perm_blocks <- match.arg(perm_blocks)
+  ## the outcome's type (0.99.38). "gaussian" is every call before 0.99.38 and returns what it returned
+  .ot <- .bin_type(outcome_type); outcome_type <- .ot$type
   levels <- match.arg(levels, c("system", "module", "gene", "probe"), several.ok = TRUE)
   level_role <- match.arg(level_role)
   pivot <- match.arg(pivot)
@@ -724,8 +749,13 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                    map_level = map_level, tissue = tissue, pairs = pairs, B = B, boot = boot, alpha_ssc = alpha_ssc,
                    conditional_at = conditional_at, beta_input = beta_input, seed = seed, pivot = pivot, strata = strata,
                    levels = levels, level_role = level_role, units = units,
-                   level_correction = level_correction, confirm = confirm)
+                   level_correction = level_correction, confirm = confirm, outcome_type = outcome_type)
   if (length(m) > 1L) return(do.call(dmsa_modmed, .lv_args))
+  if (outcome_type == "binary" && pivot == "homoscedastic")
+    stop("outcome_type = \"binary\" runs with pivot = \"hc\": a 0/1 outcome is heteroscedastic by construction. ",
+         "The homoscedastic pivot is available as a sensitivity of dmsa_modmed().", call. = FALSE)
+  ## the levels are a call this function makes itself: the messages of the outcome's type are printed here, once
+  .lv_args$outcome_type <- .bin_internal(outcome_type)
   if (!is.null(seed)) {
     ## restore the caller's RNG state on exit: a permutation seed is for
     ## reproducing THIS result, not for silently reseeding the user's session.
@@ -803,6 +833,9 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
   miss <- setdiff(need, names(data))
   if (length(miss))
     stop("column(s) not in data: ", paste(miss, collapse = ", "), call. = FALSE)
+  bin <- NULL
+  if (outcome_type == "binary") { bin <- .bin_code(data[[outcome]], outcome); data[[outcome]] <- bin$y
+  } else if (.bin_two_valued(data[[outcome]])) .bin_hint(outcome, "outcome")
   keep <- stats::complete.cases(data[, need, drop = FALSE])
 
   ## -- the analysed direction map (dmsa_frame's authority) ------------------
@@ -825,6 +858,12 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
   n <- nrow(data)
   if (n < 30L) stop("only ", n, " complete rows; this engine is not built ",
                     "for n < 30", call. = FALSE)
+  y01 <- NULL
+  if (!is.null(bin)) {
+    y01 <- as.numeric(data[[outcome]]); bin <- .bin_record(y01, outcome, bin)
+    bin$notes <- c(.bin_small(bin), if (!is.null(w) && model == "8") .bin_stage2)
+    if (!is.null(.bin_small(bin))) warning("binary outcome '", outcome, "': ", .bin_small(bin), call. = FALSE)
+  }
 
   ## -- module tones per system ---------------------------------------------
   ## Probe universe and directions come from the ANALYSED map (dmsa_frame's
@@ -951,6 +990,7 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                     conditional_at = conditional_at, alpha_ssc = alpha_ssc,
                     single_rel = single_rel, block_mode = bmode,
                     mod_weights = mwl, pivot = pivot, strata = stratav)
+  if (!is.null(bin)) bin$outside01 <- .bin_outside(y01, core$D[, "y"], core$D[, core$terms$yx, drop = FALSE])
 
   ## -- full-pipeline nonparametric bootstrap (measurement refit per draw) --
   ci <- NULL
@@ -964,10 +1004,12 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     BM <- matrix(NA_real_, boot, length(obs),
                  dimnames = list(NULL, names(obs)))
     brows <- if (!is.null(blockv)) split(seq_len(n), blockv) else NULL
+    redrawn <- 0L
     for (bb in seq_len(boot)) {
       ix <- if (is.null(brows)) sample.int(n, n, replace = TRUE) else
         unlist(brows[sample.int(length(brows), length(brows),
                                 replace = TRUE)], use.names = FALSE)
+      if (!is.null(bin)) { rd <- .bin_redraw(ix, y01, brows, n); ix <- rd$ix; redrawn <- redrawn + rd$n }
       cc <- tryCatch(
         .med_core(lapply(tones, function(TT) TT[ix, , drop = FALSE]),
                   dat2[ix, , drop = FALSE], x = x, m = m, w = w,
@@ -987,6 +1029,7 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
       lower = apply(BM[ok, , drop = FALSE], 2, stats::quantile, 0.025),
       upper = apply(BM[ok, , drop = FALSE], 2, stats::quantile, 0.975),
       n_ok = sum(ok), draws = boot)
+    if (!is.null(bin)) ci$redrawn <- redrawn
   }
 
   ## -- the levels below the system: LAST, after every number above ---------
@@ -998,7 +1041,7 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                    error = function(e) { warning("levels not computed: ", conditionMessage(e), call. = FALSE); NULL })
   }
 
-  structure(list(
+  out <- structure(list(
     call = match.call(), n = n, B = B, systems = systems,
     x = x, m = m, w = w, outcome = outcome, model = model,
     measurement = lapply(core$measurement, function(ms)
@@ -1016,6 +1059,9 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
                    lambda_triggered = core$moments$lambda_triggered),
     levels = lv),
     class = "dmsa_mediate")
+  ## a binary outcome adds two elements; a continuous one returns the list as it always was
+  if (!is.null(bin)) { out$outcome_type <- "binary"; out$binary <- bin }
+  out
 }
 
 #' @export
@@ -1025,6 +1071,7 @@ print.dmsa_mediate <- function(x, ...) {
               x$n, x$B, x$perm_blocks, x$pivot %||% "homoscedastic",
               if (!is.null(x$strata)) paste0("   strata: ", x$strata) else ""))
   if (!is.null(x$rule)) cat("  rule: ", x$rule, "\n  map:  ", x$map_source, if (!is.null(x$map_note)) paste0(" (", x$map_note, ")") else "", "\n", sep = "")
+  .bin_print(x)
   cat("  measurement (per system):\n")
   for (s in names(x$measurement)) {
     ms <- x$measurement[[s]]
@@ -1051,8 +1098,8 @@ print.dmsa_mediate <- function(x, ...) {
   cat("  structural paths (Freedman-Lane p):\n")
   for (nm in names(x$paths)) {
     p <- x$paths[[nm]]
-    cat(sprintf("    %-16s b = %+.3f (SE %.3f)  p = %.4f\n",
-                nm, p$b, p$se, p$p))
+    cat(sprintf("    %-16s b = %+.3f (SE %.3f)  p = %.4f%s\n",
+                nm, p$b, p$se, p$p, if (!is.null(x$binary) && .bin_ypath(nm)) "   risk difference" else ""))
   }
   cat("  indices (joint significance, Holm over the family):\n")
   for (nm in names(x$indices)) {
@@ -1062,7 +1109,8 @@ print.dmsa_mediate <- function(x, ...) {
   }
   .lv_print(x)
   if (!is.null(x$ci))
-    cat(sprintf("  bootstrap: %d/%d full-pipeline resamples usable (percentile CIs stored)\n",
-                x$ci$n_ok, x$ci$draws))
+    cat(sprintf("  bootstrap: %d/%d full-pipeline resamples usable%s (percentile CIs stored)\n",
+                x$ci$n_ok, x$ci$draws,
+                if (!is.null(x$ci$redrawn)) sprintf(", %d resample(s) without both outcome classes drawn again", x$ci$redrawn) else ""))
   invisible(x)
 }

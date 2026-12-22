@@ -20,7 +20,9 @@ test_that("every dmsa_triangulate CALL forwards ri_group", {
   expect_gte(length(st), 2L)
   checked <- 0L
   for (a in st) {
-    rest <- substring(txt, a)
+    ## substring() stops at character 1,000,000 unless told otherwise; the
+    ## sources passed that length in 0.99.38, which hid a call site from this test
+    rest <- substring(txt, a, nchar(txt))
     ch <- strsplit(rest, "")[[1]]
     depth <- 0L; end <- NA_integer_
     for (i in seq_along(ch)) {
