@@ -1,4 +1,4 @@
-## Builds inst/extdata/coverage_v6_cpgdirection.csv.gz: cpgdirection's pair
+## Builds inst/extdata/coverage_v6_cpgdirection.csv.xz: cpgdirection's pair
 ## directions for the Alpha selection cascade in blood and nasal epithelium.
 ## It was the map of the path functions (dmsa_mediate(), dmsa_modmed(),
 ## dmsa_transmit(), dmsa_concordance()) while cpgdirection was optional.
@@ -44,7 +44,7 @@ arg <- function(flag, default = NULL) {
 cpgd_src <- arg("--cpgdirection")
 data_dir <- arg("--data-dir")
 tss_file <- arg("--gene-tss")
-out_file <- arg("--out", file.path("inst", "extdata", "coverage_v6_cpgdirection.csv.gz"))
+out_file <- arg("--out", file.path("inst", "extdata", "coverage_v6_cpgdirection.csv.xz"))
 cmp_file <- arg("--compare", file.path("inst", "extdata", "coverage_v5_cpgdirection.csv.gz"))
 rep_file <- arg("--report")
 
@@ -66,7 +66,7 @@ cpgd_commit <- if (!is.null(cpgd_src)) {
            error = function(e) NA_character_)
 } else NA_character_
 
-cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.gz",
+cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.xz",
                                           package = "dmsa")),
                        stringsAsFactors = FALSE)
 ref <- alpha_reference()
@@ -103,7 +103,7 @@ stopifnot(all(snap$best_direction %in% c(-1L, 1L)), all(is.finite(snap$p_plus)),
           all(is.finite(snap$best_accuracy)),
           !anyDuplicated(snap[, c("tissue", "probe", "gene")]))
 
-con <- gzfile(out_file, "wb", compression = 9)
+con <- xzfile(out_file, "wb", compression = -9)
 utils::write.csv(snap, con, row.names = FALSE)
 close(con)
 

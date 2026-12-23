@@ -1,3 +1,22 @@
+# dmsa 0.99.40
+
+* **New warning: a small panel behind the global mean** (Decision 84 of
+  22 December 2026). The measurement rule of the path models takes the
+  array's global mean out of every tone. When the probes of the analyzed
+  systems are 5% or more of the columns that mean is taken over, it carries
+  their own signal, and the rule removes part of it. `dmsa_mediate()`,
+  `dmsa_modmed()`, `dmsa_transmit()` and `dmsa_concordance()` now say so; the
+  first two also keep the text as `$global_mean_note` and print it, and the
+  report's `summary.md` carries it. In simulation (nine
+  probes of one direction) the indirect effect was 3% smaller than without
+  the term at a share of 5%, 15% at 10%, 45% at 25%, 74% at 50%, and gone
+  when the matrix held the analyzed probes only; at 1 to 2% it was the same.
+  No number changes.
+* Two bundled tables, `alpha_cascade_2026c` and `coverage_v6_cpgdirection`,
+  are stored as `.csv.xz` instead of `.csv.gz`. Their content is the same,
+  byte for byte, and the package is about 340 KB smaller. `dmsa_sets()` reads
+  a cascade from a `.csv.xz` file as well.
+
 # dmsa 0.99.39
 
 The chip in the path models (Decision 82 of 22 December 2026). The set tests

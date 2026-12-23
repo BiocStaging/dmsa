@@ -133,7 +133,10 @@ fractions alone) brackets the under-/over-adjustment trade-off.}
 \item{sex}{the sex column (rule v1.2).}
 
 \item{global_mean}{add the global mean M-value (over the
-\code{methylation} matrix, or over every cg-site column of \code{data}).}
+\code{methylation} matrix, or over every cg-site column of \code{data}).
+When the probes of the analyzed systems make up 5\% or more of those
+columns the call warns, and the result carries the text as
+\code{$global_mean_note}: the term then removes part of the signal.}
 
 \item{chip}{Optional column in \code{data} naming the array chip. When
 given, module tones take the chip step of \code{chip_effect} BEFORE

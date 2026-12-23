@@ -387,6 +387,7 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
                                          unlist(x$roles)), collapse = ", ")),
     sprintf("- map: %s", x$map_source %||% "not recorded"),
     sprintf("- measurement rule: %s", x$rule %||% "not recorded"),
+    if (!is.null(x$global_mean_note)) sprintf("- **small panel**: %s", x$global_mean_note),
     if (!is.null(x$binary))
       sprintf("- outcome: %s, binary (event = %s): %d events, %d non-events, prevalence %.3f; a linear probability model",
               x$binary$outcome, x$binary$event, x$binary$events, x$binary$nonevents, x$binary$prevalence),

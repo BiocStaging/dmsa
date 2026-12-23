@@ -26,9 +26,12 @@ num <- function(p) lapply(p, `[`, c("b", "se", "t", "p"))
 mm <- function(d, y = "case", ..., seed = 5, B = 19)
   dmsa_modmed(d$dat, methylation = d$B, map = "alpha", x = "support", m = "hpa", y = y, covariates = "age",
               block = "fam", B = B, seed = seed, ...)
+## the toy matrix is a small panel, which warns since 0.99.40 (test-small-panel.R); tests about other messages switch that off
+no_panel_note <- function(env = parent.frame()) testthat::local_mocked_bindings(.paths_panel_max = 2, .package = "dmsa", .env = env)
 
 test_that("a continuous outcome returns what it returned: no new element, and the default is \"gaussian\"", {
   skip_if_not(have_map())
+  no_panel_note()
   d <- bin_data()
   f0 <- mm(d, y = "EPDS", levels = c("system", "module"), boot = 10)
   f1 <- mm(d, y = "EPDS", levels = c("system", "module"), boot = 10, outcome_type = "gaussian")
@@ -46,6 +49,7 @@ test_that("a continuous outcome returns what it returned: no new element, and th
 
 test_that("a two-valued outcome that is not declared is analyzed as before, with one message naming the argument", {
   skip_if_not(have_map())
+  no_panel_note()
   d <- bin_data()
   expect_message(g <- mm(d, levels = c("system", "module"), sensitivities = "quadratic", B_sens = 9), "outcome_type = \"binary\"")
   expect_null(g$binary)
@@ -142,6 +146,7 @@ test_that("output: counts, prevalence, risk-difference labels, and the note on m
 
 test_that("diagnostics: the share of fitted risks outside 0 to 1, and the warning under 25 events or non-events", {
   skip_if_not(have_map())
+  no_panel_note()
   d <- bin_data()
   b <- mm(d, outcome_type = "binary", levels = "system", global_mean = FALSE)
   ## the least-squares linear probability fit on the measured columns, rebuilt by hand

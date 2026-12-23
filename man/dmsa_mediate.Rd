@@ -109,7 +109,10 @@ tones and a covariate of every equation). \code{sex = NULL} with
 \code{global_mean = FALSE} reproduces the 0.99.13 rule.}
 
 \item{global_mean}{add the array's global mean M-value the same way as
-\code{sex}.}
+\code{sex}.
+When the probes of the analyzed systems make up 5\% or more of those
+columns the call warns, and the result carries the text as
+\code{$global_mean_note}: the term then removes part of the signal.}
 
 \item{chip}{Optional column in \code{data} naming the array chip. When
 given, module tones take the chip step of \code{chip_effect} BEFORE

@@ -33,7 +33,10 @@ covariates (as \code{dmsa_modmed}).}
 
 \item{sex}{the sex column (added to both lists under rule v1.2).}
 
-\item{global_mean}{add the global mean M-value to both lists (rule v1.2).}
+\item{global_mean}{add the global mean M-value to both lists (rule v1.2).
+When the probes of the analyzed systems make up 5\% or more of those
+columns the call warns: the
+term then removes part of the signal.}
 
 \item{chip}{the chip / BeadChip column: (1 | chip) by REML quasi-demeaning.}
 

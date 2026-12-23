@@ -145,7 +145,7 @@ test_that("levels are added and nothing else in the result moves", {
 test_that("a planted gene-level mediator is named at the gene level, and moderated mediation runs", {
   skip_if_not(nzchar(system.file("extdata", "coverage_v4_full.csv", package = "dmsa")))
   d <- lv_data(n = 240, seed = 5)
-  sn <- utils::read.csv(gzfile(system.file("extdata", "coverage_v6_cpgdirection.csv.gz", package = "dmsa")), stringsAsFactors = FALSE)
+  sn <- utils::read.csv(gzfile(system.file("extdata", "coverage_v6_cpgdirection.csv.xz", package = "dmsa")), stringsAsFactors = FALSE)
   sn <- sn[sn$tissue == "blood" & sn$system_id == 2 & is.finite(sn$best_direction) & sn$probe %in% colnames(d$B), ]
   g <- names(sort(table(sn$gene), decreasing = TRUE))[1]
   k <- sn$gene == g; pr <- unique(sn$probe[k]); dir <- sn$best_direction[match(pr, sn$probe)]

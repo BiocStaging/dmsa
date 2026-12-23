@@ -217,6 +217,8 @@ dmsa_transmit <- function(child, parents, link = "cID", parent_role = "sex", rol
                       measure_covariates = pa$measure_covariates, sex = pa$sex, global_mean = pa$global_mean, chip = pa$chip,
                       beta_input = pa$beta_input, tissue = pa$tissue, map_level = map_level, min_module_probes = min_module_probes,
                       module_weights = module_weights, module_score = module_score, anchor = anchor, extra = c(link, parent_role), pairs = pairs)
+  if (!is.null(stc$panel_note)) warning("child: ", stc$panel_note, call. = FALSE)
+  if (!is.null(stp$panel_note)) warning("parents: ", stp$panel_note, call. = FALSE)
   pk <- paste(stp$data[[link]], stp$data[[parent_role]])
   mi <- match(paste(stc$data[[link]], roles[["mother"]]), pk); fi <- match(paste(stc$data[[link]], roles[["father"]]), pk)
   ok <- !is.na(mi) & !is.na(fi)
@@ -390,6 +392,7 @@ dmsa_concordance <- function(data, couple = "cID", partner_by = "sex", roles = c
                      measure_covariates = ct$measure_covariates, sex = ct$sex, global_mean = ct$global_mean, chip = ct$chip,
                      beta_input = ct$beta_input, tissue = ct$tissue, map_level = map_level, min_module_probes = min_module_probes,
                      module_weights = module_weights, module_score = module_score, anchor = anchor, extra = extra, pairs = pairs)
+  if (!is.null(st$panel_note)) warning(st$panel_note, call. = FALSE)
   dd <- st$data; ra <- names(roles)[1]; rb <- names(roles)[2]
   cid <- split(seq_len(nrow(dd)), dd[[couple]]); cid <- cid[lengths(cid) == 2L]
   cid <- cid[vapply(cid, function(i) setequal(dd[[partner_by]][i], roles), logical(1))]

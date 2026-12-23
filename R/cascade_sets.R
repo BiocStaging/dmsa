@@ -42,10 +42,10 @@
 }
 
 .cas_read <- function(path) {
-  con <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path) else path
+  con <- if (grepl("\\.(gz|xz)$", path, ignore.case = TRUE)) gzfile(path) else path
   hdr <- utils::read.csv(con, nrows = 1L, stringsAsFactors = FALSE,
                          check.names = FALSE)
-  con2 <- if (grepl("\\.gz$", path, ignore.case = TRUE)) gzfile(path) else path
+  con2 <- if (grepl("\\.(gz|xz)$", path, ignore.case = TRUE)) gzfile(path) else path
   want <- c("system_id", "module_id", "cpg", "gene", "probe_id",
             "system_short", "system", "module")
   cc <- stats::setNames(rep("character", length(intersect(want, names(hdr)))),
@@ -57,7 +57,7 @@
 .cas_builtin <- function(what = c("cascade", "audit")) {
   what <- match.arg(what)
   f <- if (what == "cascade")
-    system.file("extdata", "alpha_cascade_2026c.csv.gz", package = "dmsa")
+    system.file("extdata", "alpha_cascade_2026c.csv.xz", package = "dmsa")
   else
     system.file("extdata", "alpha_module_audit_2026c.csv", package = "dmsa")
   if (!nzchar(f) || !file.exists(f)) NULL else f

@@ -261,6 +261,9 @@
 #' @param sex the sex column (rule v1.2).
 #' @param global_mean add the global mean M-value (over the
 #'   \code{methylation} matrix, or over every cg-site column of \code{data}).
+#'   When the probes of the analyzed systems make up 5\% or more of those
+#'   columns the call warns, and the result carries the text as
+#'   \code{$global_mean_note}: the term then removes part of the signal.
 #' @param tissue the tissue the cpgdirection map is resolved for.
 #' @param module_score \code{"majority"} (default since 0.99.17: the module's
 #'   majority-direction probes, mean of the scaled M-values, signed by that
@@ -493,6 +496,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
                      strata = strata, beta_input = beta_input, tissue = tissue, map_level = map_level,
                      min_module_probes = min_module_probes, module_weights = module_weights, module_score = module_score,
                      anchor = anchor, pairs = pairs, chip_effect = chip_effect)
+  if (!is.null(st$panel_note) && !.ot$internal) warning(st$panel_note, call. = FALSE)
   within <- st$within                                        # NULL unless chip_effect = "fixed" with a chip (0.99.39)
   obs_cols <- columns[vapply(columns, function(v) spec[[v]]$role == "observed", logical(1))]
   if (!is.null(within)) within$raw <- stats::setNames(lapply(obs_cols, function(v) as.numeric(st$data[[v]])), obs_cols)
@@ -696,6 +700,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
   ## a binary outcome adds two elements; a continuous one returns the list as it always was
   if (!is.null(bin)) { out$outcome_type <- "binary"; out$binary <- bin }
   if (!is.null(chipi)) out$chip <- chipi                     # 0.99.39: only when a chip was declared
+  if (!is.null(st$panel_note)) out$global_mean_note <- st$panel_note   # 0.99.40: only for a small panel
   out
 }
 
@@ -706,6 +711,7 @@ print.dmsa_modmed <- function(x, ...) {
   cat("General O/L moderated mediation - ", stage, if (x$direct_moderation) " + direct-effect moderation" else "", if (x$quadratic) " + quadratic safeguard" else "", "\n", sep = "")
   cat(sprintf("  n = %d   B = %d permutations   blocks: %s   pivot: %s%s\n", x$n, x$B, x$perm_blocks, x$pivot, if (!is.null(x$strata)) paste0("   strata: ", x$strata) else ""))
   if (!is.null(x$rule)) cat("  rule: ", x$rule, "\n  map:  ", x$map_source, if (!is.null(x$map_note)) paste0(" (", x$map_note, ")") else "", "\n", sep = "")
+  if (!is.null(x$global_mean_note)) cat("  note: ", x$global_mean_note, "\n", sep = "")
   .bin_print(x)
   .chip_print(x)
   cat("  roles:\n")

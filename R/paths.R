@@ -20,13 +20,33 @@
   if (!is.null(methylation)) {
     M <- as.matrix(methylation); mode(M) <- "numeric"
     if (beta_input) M <- dmsa_mvalues(M)
-    return(list(value = rowMeans(M, na.rm = TRUE), over = sprintf("%d methylation columns", ncol(M))))
+    return(list(value = rowMeans(M, na.rm = TRUE), over = sprintf("%d methylation columns", ncol(M)), columns = colnames(M)))
   }
   cg <- names(data)[.map_is_site(names(data))]
   if (!length(cg)) return(NULL)      # nothing to average: the caller carries on without the term
   M <- as.matrix(data[, cg, drop = FALSE]); mode(M) <- "numeric"
   if (beta_input) M <- dmsa_mvalues(M)
-  list(value = rowMeans(M, na.rm = TRUE), over = sprintf("%d cg-site columns of data", ncol(M)))
+  list(value = rowMeans(M, na.rm = TRUE), over = sprintf("%d cg-site columns of data", ncol(M)), columns = cg)
+}
+
+## A small panel (0.99.40). When the probes of the analyzed systems are a
+## large share of the columns the global mean is taken over, that mean carries
+## the systems' own signal and the rule removes it from the tones. In
+## simulation (nine probes of one direction) the indirect effect was 3%
+## smaller than without the term at a share of 5%, 15% at 10%, 45% at 25%,
+## 74% at 50%, and gone when the matrix held the analyzed probes only; at 1
+## to 2% it was the same. The warning starts at 5%. It changes no number.
+.paths_panel_max <- 0.05
+.paths_panel_note <- function(gm, mp, sysid, systems, cas) {
+  if (is.null(gm) || !length(systems) || !length(gm$columns) || is.null(mp)) return(NULL)
+  used <- mp$system_id %in% sysid[systems] & mp$gene %in% cas$gene[cas$system_short %in% systems]
+  id <- unique(.map_canon_cpg(c(mp$probe[used], if ("column" %in% names(mp)) mp$column[used])))
+  k <- sum(.map_canon_cpg(gm$columns) %in% id); share <- k / length(gm$columns)
+  if (share < .paths_panel_max) return(NULL)
+  sprintf(paste0("the global mean is taken over %s, and %d of them (%.0f%%) are probes of the systems analyzed here. ",
+                 "With a panel this small the global-mean term removes part of the signal itself, and effects come out too small. ",
+                 "Pass the whole methylation matrix as `methylation`; if only the panel exists, set global_mean = FALSE and report it."),
+          gm$over, k, 100 * share)
 }
 
 ## the direction map for the path functions. "auto" and "cpgdirection" =
@@ -63,7 +83,7 @@
 ## its validated accuracy (best_accuracy) and p_plus resolved from it.
 ## It replaces v5, which came from cpgdirection 2.6.0.
 .paths_snapshot <- function(tissue = "blood", map_level = "full") {
-  f <- system.file("extdata", "coverage_v6_cpgdirection.csv.gz", package = "dmsa")
+  f <- system.file("extdata", "coverage_v6_cpgdirection.csv.xz", package = "dmsa")
   if (!nzchar(f)) return(NULL)
   sn <- utils::read.csv(gzfile(f), stringsAsFactors = FALSE)
   if (!tissue %in% sn$tissue) tissue <- "blood"
@@ -253,7 +273,8 @@
        tones = tones, coverage = if (length(coverage)) do.call(rbind, coverage) else NULL,
        covM = covM, covariates = covariates, measure_covariates = mcv, CVres = CVres,
        blocks = blockv, stratav = stratav, rule = rule, within = within, raw_tones = raw, dropped = dropped,
-       global_mean = if (is.null(gm)) NULL else gm$over, systems = systems, columns = columns,
+       global_mean = if (is.null(gm)) NULL else gm$over,
+       panel_note = .paths_panel_note(gm, mapinfo$mp, sysid, systems, cas), systems = systems, columns = columns,
        min_module_probes = min_module_probes, module_weights = module_weights, module_score = module_score, anchor = anchor)
 }
 
@@ -282,6 +303,9 @@
 #'   covariates (as \code{dmsa_modmed}).
 #' @param sex the sex column (added to both lists under rule v1.2).
 #' @param global_mean add the global mean M-value to both lists (rule v1.2).
+#'   When the probes of the analyzed systems make up 5\% or more of those
+#'   columns the call warns: the
+#'   term then removes part of the signal.
 #' @param chip the chip / BeadChip column: (1 | chip) by REML quasi-demeaning.
 #' @param block exchangeability blocks for the permutation (family id).
 #' @param strata permutation strata.

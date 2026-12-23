@@ -88,7 +88,7 @@ test_that("no bundled pair links a probe to a gene on another chromosome", {
   ## against the curated Alpha cascade, which records each probe's
   ## chromosome and so each reference gene's; on 2026.08 this test finds 167
   ## blood and 19 epithelium rows.
-  cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.gz",
+  cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.xz",
                                             package = "dmsa")),
                          stringsAsFactors = FALSE)
   gt <- table(cas$gene, cas$chr)

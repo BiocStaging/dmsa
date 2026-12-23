@@ -581,6 +581,9 @@
 #'   \code{global_mean = FALSE} reproduces the 0.99.13 rule.
 #' @param global_mean add the array's global mean M-value the same way as
 #'   \code{sex}.
+#'   When the probes of the analyzed systems make up 5\% or more of those
+#'   columns the call warns, and the result carries the text as
+#'   \code{$global_mean_note}: the term then removes part of the signal.
 #' @param tissue the tissue the cpgdirection map is resolved for.
 #' @param pairs \code{"cascade"} keeps only the selection cascade's CpG x
 #'   gene assignments from the cpgdirection map; \code{"all"} every pair.
@@ -932,6 +935,8 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
   }
   sysid <- stats::setNames(as.character(sets$systems$system_id),
                            sets$systems$system_short)
+  .panel <- .paths_panel_note(.gm, mp, sysid, systems, cas)
+  if (!is.null(.panel) && !.ot$internal) warning(.panel, call. = FALSE)
   tones <- list(); coverage <- list()
   ## polarity table (gene -> w_g), subset per system before aligning: gene
   ## symbols can repeat across systems with different polarity
@@ -1129,6 +1134,7 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     class = "dmsa_mediate")
   ## a binary outcome adds two elements; a continuous one returns the list as it always was
   if (!is.null(bin)) { out$outcome_type <- "binary"; out$binary <- bin }
+  if (!is.null(.panel)) out$global_mean_note <- .panel       # 0.99.40: only for a small panel
   ## the chip: treatment, check, and the other treatment beside it; last of all (0.99.39)
   if (!is.null(chipv)) {
     ci0 <- list(effect = chip_effect, chips = nlevels(droplevels(chipv)), dropped = .dropped)
@@ -1153,6 +1159,7 @@ print.dmsa_mediate <- function(x, ...) {
               x$n, x$B, x$perm_blocks, x$pivot %||% "homoscedastic",
               if (!is.null(x$strata)) paste0("   strata: ", x$strata) else ""))
   if (!is.null(x$rule)) cat("  rule: ", x$rule, "\n  map:  ", x$map_source, if (!is.null(x$map_note)) paste0(" (", x$map_note, ")") else "", "\n", sep = "")
+  if (!is.null(x$global_mean_note)) cat("  note: ", x$global_mean_note, "\n", sep = "")
   .bin_print(x)
   .chip_print(x)
   cat("  measurement (per system):\n")

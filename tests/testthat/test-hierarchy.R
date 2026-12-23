@@ -129,7 +129,7 @@ test_that("the regenerated cpgdirection snapshot reads per tissue and map level"
 })
 
 test_that("snapshot v6 carries each call's deciding source and its accuracy, and p_plus follows E17", {
-  f <- system.file("extdata", "coverage_v6_cpgdirection.csv.gz", package = "dmsa")
+  f <- system.file("extdata", "coverage_v6_cpgdirection.csv.xz", package = "dmsa")
   skip_if(!nzchar(f))
   ## v5 (cpgdirection 2.6.0) is replaced, not kept beside v6
   expect_false(nzchar(system.file("extdata", "coverage_v5_cpgdirection.csv.gz", package = "dmsa")))
@@ -143,7 +143,7 @@ test_that("snapshot v6 carries each call's deciding source and its accuracy, and
                  tolerance = 1e-4)
     expect_false(any(duplicated(sn[, c("probe", "gene")])))
     ## every row is one of the cascade's own CpG x gene assignments
-    cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.gz", package = "dmsa")),
+    cas <- utils::read.csv(gzfile(system.file("extdata", "alpha_cascade_2026c.csv.xz", package = "dmsa")),
                            stringsAsFactors = FALSE)
     expect_true(all(paste(sn$probe, sn$gene) %in% paste(cas$cpg, cas$gene)))
     ## measured calls are no longer weighted 1.00 (v5 read best_confidence = 1)
