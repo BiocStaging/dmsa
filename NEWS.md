@@ -1,3 +1,20 @@
+# dmsa 0.99.42
+
+* **The reliability of the score, beside omega** (Decision 87 of 24 December
+  2026). `omega` is the reliability of a plain average of a set's
+  indicators. The path models use a weighted score, whose reliability is
+  1 / (1 + V), with V the error variance that the correction takes out. With
+  uneven loadings the two differ: a gene printed at .55 had a score at .78.
+  `dmsa_mediate()`, `dmsa_modmed()`, `dmsa_transmit()`, `dmsa_concordance()`
+  and `dmsa_report()` now give both, as `omega` and `reliability`, and print
+  the second wherever it differs from the first.
+* **Fixed: the low-reliability warning of the logistic step** (0.99.41) read
+  `omega`, so it could warn about a unit whose score is reliable. It now
+  reads the reliability of the score, as does the column `reliability` of
+  its table.
+* No estimate, interval or p value changes: the correction has always used
+  the error variance of the score.
+
 # dmsa 0.99.41
 
 * **New: the logistic step of a binary outcome** (Decisions 71 and 85 of 19

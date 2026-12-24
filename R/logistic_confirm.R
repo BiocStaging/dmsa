@@ -22,7 +22,7 @@
 ## .976.
 ## ---------------------------------------------------------------------------
 
-## below this reliability the step warns: the gate ran at about .79, and a pilot
+## below this reliability of the unit's score the step warns: the gate ran at about .79, and a pilot
 ## at .45 gave effects 6% to 12% low with 400 people, 18% to 26% with 150
 .logit_low_rel <- 0.70
 
@@ -146,7 +146,7 @@
   o <- .logit_pick(est$effect, w); q <- .logit_quantities(w); p <- ncol(X)
   okb <- if (boot > 0L) stats::complete.cases(draws) else logical()
   lim <- function(pr) if (sum(okb) < 2L || !est$ok) rep(NA_real_, length(o)) else unname(apply(draws[okb, , drop = FALSE], 2L, stats::quantile, pr))
-  sp <- vapply(seq_len(p), function(j) mean(X[, j]) + .logit_span(X[, j], .5), numeric(2)); rel <- u$meas$omega %||% NA_real_
+  sp <- vapply(seq_len(p), function(j) mean(X[, j]) + .logit_span(X[, j], .5), numeric(2)); rel <- .score_rel(u$meas)   # of the score in the model, not omega (0.99.42)
   data.frame(level = u$level, unit = u$unit, name = u$name, predictor = rep(colnames(X), each = length(q)),
              from = rep(sp[1L, ], each = length(q)), to = rep(sp[2L, ], each = length(q)), quantity = rep(q, p),
              estimate = o, lower = lim(.025), upper = lim(.975), linear = .logit_pick(lin, w),

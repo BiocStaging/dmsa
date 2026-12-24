@@ -72,6 +72,7 @@
     m <- x$measurement[[s]]
     data.frame(system = s, modules = m$p %||% NA_integer_,
                rung = m$model %||% NA_character_, omega = m$omega %||% NA_real_,
+               reliability = .score_rel(m),
                error_variance = m$V %||% NA_real_,
                determinacy = m$determinacy %||% NA_real_,
                stepped = length(m$notes) > 0L, row.names = NULL,
@@ -399,6 +400,7 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
     "- Existence is read from the permutation p, magnitude from the corrected estimate with its interval.",
     "- An index is tested by joint significance: every factor must reject.",
     "- Latent roles carry the measurement offsets; a path between two tones is on the true-score scale.",
+    "- In the measurement table, `omega` is the reliability of a plain average of the indicators; `reliability` is that of the weighted score the model uses.",
     if (!is.null(x$binary)) c(
       "- The outcome is binary: every path into it, every indirect effect and every conditional indirect effect is a risk difference (per SD of a latent or composite predictor, per unit of an observed one).",
       if (is.finite(x$binary$outside01))

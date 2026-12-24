@@ -178,7 +178,7 @@
   ladder <- function(Z, label) {
     ms <- if (composite) .med_measure(Z, "single", label = label, single_rel = single_rel) else
       .med_measure(Z, measurement, label = label, single_rel = single_rel)
-    ms$role <- if (composite) sprintf("O(rel %.2f)", ms$omega) else sprintf("L(%s, omega %.2f)", ms$model, ms$omega)
+    ms$role <- if (composite) sprintf("O(rel %.2f)", ms$omega) else sprintf("L(%s, %s)", ms$model, .rel_text(ms$omega, .score_rel(ms)))
     ms }
   out <- list()
   ## `ind`: the unit's indicators, kept so that a named unit can be measured
@@ -339,6 +339,7 @@
       g <- function(pn, f) if (ok[i] && single) cc$paths[[pn]][[f]] else NA_real_
       data.frame(level = u$level, unit = u$unit, name = u$name, module = u$module, indicators = u$n_ind,
                  rung = u$meas$model, omega = if (is.null(u$meas$omega)) NA_real_ else u$meas$omega,
+                 reliability = .score_rel(u$meas),
                  effect = pr$effect,
                  a = g(pr$parts[[1L]][1], "b"), p_a = g(pr$parts[[1L]][1], "p"),
                  b = g(pr$parts[[1L]][2], "b"), p_b = g(pr$parts[[1L]][2], "p"),

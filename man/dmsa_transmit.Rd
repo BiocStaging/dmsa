@@ -68,7 +68,9 @@ pair as \code{dmsa_frame()} does.}
 \value{
 a \code{dmsa_transmit} object: \code{$units} (one row per system x
   level x unit: mother and father slopes, raw p, maxT p, tree p),
-  \code{$named}, \code{$summary}, \code{$measurement}, \code{$design}.
+  \code{$named}, \code{$summary}, \code{$measurement} (\code{omega}, of
+  a plain average of the module tones; \code{reliability}, of the score
+  that is used), \code{$design}.
 }
 \description{
 Tests whether the parents' methylation in a biological system predicts

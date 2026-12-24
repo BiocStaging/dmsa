@@ -114,6 +114,21 @@
   list(f = f, V = 1 / denom, omega = omega, determinacy = det_r)
 }
 
+## Two reliabilities of a measured set (0.99.42). `omega` is the reliability of
+## the PLAIN AVERAGE of the indicators. The path models use the Bartlett score,
+## which weights the indicators by loading over error variance; its reliability
+## is 1 / (1 + V), with V the error variance that the corrected moments take
+## out (latent variance 1). The two agree when the loadings are alike; with
+## uneven loadings, or indicators that load the other way, the score is the
+## more reliable one. A single indicator has one reliability, the fixed one.
+.score_rel <- function(ms) {
+  V <- ms$V
+  if (is.null(V) || length(V) != 1L || !is.finite(V) || identical(ms$model, "probe") || is.null(ms$omega) || is.na(ms$omega)) return(NA_real_)
+  1 / (1 + V)
+}
+## the text of both, for the console: one figure where they are the same
+.rel_text <- function(omega, rel) ifelse(is.finite(rel) & abs(rel - omega) >= .005, sprintf("omega %.2f, score reliability %.2f", omega, rel), sprintf("omega %.2f", omega))
+
 ## The measurement ladder for one system. tones: n x p matrix of module
 ## tones (already chip-transformed if requested). Returns scores + metadata.
 .med_measure <- function(tones, measurement = c("tau", "congeneric", "single"),
@@ -728,7 +743,10 @@
 #'   tables, path coefficient tables with permutation p per path, indices
 #'   of moderated mediation with joint-significance + Holm p, conditional
 #'   indirect effects, bootstrap CIs when requested, and the corrected
-#'   moment machinery for inspection.
+#'   moment machinery for inspection. In the measurement of a system,
+#'   \code{omega} is the reliability of a plain average of its module tones
+#'   and \code{reliability} that of the weighted score the model uses
+#'   (see \code{\link{dmsa_modmed}}).
 #' @examples
 #' ## 120 synthetic rows on the probes of three systems of the bundled Alpha
 #' ## map: HPA (X), kynurenine (M) and oxytocin (W); 60 families of two
@@ -1119,8 +1137,8 @@ dmsa_mediate <- function(data, methylation = NULL, map = "auto",
     call = match.call(), n = n, B = B, systems = systems,
     x = x, m = m, w = w, outcome = outcome, model = model,
     measurement = lapply(core$measurement, function(ms)
-      ms[c("model", "p", "V", "omega", "determinacy", "lambda", "theta",
-           "notes")]),
+      c(ms[c("model", "p", "V", "omega", "determinacy", "lambda", "theta",
+             "notes")], list(reliability = .score_rel(ms)))),
     coverage = do.call(rbind, coverage),
     rule = .rule, map_source = .map_source, map_note = .map_note,
     global_mean = if (is.null(.gm)) NULL else .gm$over,
@@ -1166,8 +1184,8 @@ print.dmsa_mediate <- function(x, ...) {
   cat("  measurement (per system):\n")
   for (s in names(x$measurement)) {
     ms <- x$measurement[[s]]
-    cat(sprintf("    %-12s %d modules  model %-10s omega %.2f%s%s\n",
-                s, ms$p, ms$model, ms$omega,
+    cat(sprintf("    %-12s %d modules  model %-10s %s%s%s\n",
+                s, ms$p, ms$model, .rel_text(ms$omega, .score_rel(ms)),
                 if (is.finite(ms$determinacy))
                   sprintf("  determinacy %.2f", ms$determinacy) else "",
                 if (length(ms$notes)) "  [stepped]" else ""))

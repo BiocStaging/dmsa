@@ -245,7 +245,10 @@ An object of class \code{dmsa_mediate}: per-system measurement
   tables, path coefficient tables with permutation p per path, indices
   of moderated mediation with joint-significance + Holm p, conditional
   indirect effects, bootstrap CIs when requested, and the corrected
-  moment machinery for inspection.
+  moment machinery for inspection. In the measurement of a system,
+  \code{omega} is the reliability of a plain average of its module tones
+  and \code{reliability} that of the weighted score the model uses
+  (see \code{\link{dmsa_modmed}}).
 }
 \description{
 Tests a moderated-mediation claim in which the predictors, moderator and

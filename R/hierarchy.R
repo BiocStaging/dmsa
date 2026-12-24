@@ -62,7 +62,7 @@
   meta$module_name <- stats::setNames(gm$module[match(colnames(TT), gm$module_id)], colnames(TT))
   ms <- .med_measure(TT, "congeneric", label = s, single_rel = composite_rel, mod_w = attr(TT, "mod_w"))
   if ("system" %in% levels) out$system <- matrix(ms$f, ncol = 1, dimnames = list(NULL, s))
-  meta$system_rung <- ms$model; meta$system_omega <- ms$omega; meta$system_V <- ms$V
+  meta$system_rung <- ms$model; meta$system_omega <- ms$omega; meta$system_V <- ms$V; meta$system_rel <- .score_rel(ms)
   meta$n <- c(probe = ncol(P), gene = if (is.null(out$gene)) NA_integer_ else ncol(out$gene), module = ncol(TT), system = 1L)
   list(scores = out, meta = meta)
 }
@@ -171,7 +171,9 @@
 #'   pair as \code{dmsa_frame()} does.
 #' @return a \code{dmsa_transmit} object: \code{$units} (one row per system x
 #'   level x unit: mother and father slopes, raw p, maxT p, tree p),
-#'   \code{$named}, \code{$summary}, \code{$measurement}, \code{$design}.
+#'   \code{$named}, \code{$summary}, \code{$measurement} (\code{omega}, of
+#'   a plain average of the module tones; \code{reliability}, of the score
+#'   that is used), \code{$design}.
 #' @examples
 #' ## 40 synthetic families on the probes of the oxytocin and HPA systems of
 #' ## the bundled Alpha map; each child carries part of its mother's
@@ -238,6 +240,7 @@ dmsa_transmit <- function(child, parents, link = "cID", parent_role = "sex", rol
     SC <- .hier_scores(stc, s, composite_rel, levels); SP <- .hier_scores(stp, s, composite_rel, levels)
     meas[[s]] <- data.frame(system = s, side = c("child", "parents"),
                             rung = c(SC$meta$system_rung, SP$meta$system_rung), omega = c(SC$meta$system_omega, SP$meta$system_omega),
+                            reliability = c(SC$meta$system_rel, SP$meta$system_rel),
                             probes = c(SC$meta$n[["probe"]], SP$meta$n[["probe"]]), genes = c(SC$meta$n[["gene"]], SP$meta$n[["gene"]]),
                             modules = c(SC$meta$n[["module"]], SP$meta$n[["module"]]), stringsAsFactors = FALSE)
     TNm_all <- list(); TNf_all <- list(); rows <- list()
@@ -292,7 +295,7 @@ print.dmsa_transmit <- function(x, ...) {
   if (!is.null(d$map_note)) cat("  note: ", d$map_note, "\n", sep = "")
   cat(sprintf("  %d level-local families tested (mother and father separately); no cross-family correction beyond p_tree\n", d$families_tested))
   cat("  measurement:\n"); m <- x$measurement
-  for (i in seq_len(nrow(m))) cat(sprintf("    %-10s %-8s %s (omega %.2f); probes %d, genes %s, modules %d\n", m$system[i], m$side[i], m$rung[i], m$omega[i], m$probes[i], m$genes[i], m$modules[i]))
+  for (i in seq_len(nrow(m))) cat(sprintf("    %-10s %-8s %s (%s); probes %d, genes %s, modules %d\n", m$system[i], m$side[i], m$rung[i], .rel_text(m$omega[i], m$reliability[i]), m$probes[i], m$genes[i], m$modules[i]))
   cat("  per level:\n"); s <- x$summary
   for (i in seq_len(nrow(s))) cat(sprintf("    %-10s %-7s units %4d | mother named %d (min maxT p %.3f) | father named %d (min maxT p %.3f) | tree-named %d\n",
                                           s$system[i], s$level[i], s$units[i], s$named_mother[i], s$min_p_mother_maxT[i], s$named_father[i], s$min_p_father_maxT[i], s$named_tree[i]))
@@ -352,7 +355,9 @@ print.dmsa_transmit <- function(x, ...) {
 #' @inheritParams dmsa_transmit
 #' @return a \code{dmsa_concordance} object: \code{$step0}, \code{$surface},
 #'   \code{$exposure} (each one row per system x level x unit),
-#'   \code{$summary}, \code{$measurement}, \code{$design}.
+#'   \code{$summary}, \code{$measurement} (\code{omega}, of a plain average
+#'   of the module tones; \code{reliability}, of the score that is used),
+#'   \code{$design}.
 #' @examples
 #' ## 40 synthetic couples on the probes of the oxytocin and HPA systems of
 #' ## the bundled Alpha map, run on three plates; partners are re-paired
@@ -406,7 +411,7 @@ dmsa_concordance <- function(data, couple = "cID", partner_by = "sex", roles = c
   SC <- list(); meas <- list(); step0 <- list(); nfam <- c(step0 = 0L, surface = 0L, exposure = 0L)
   for (s in systems) {
     S <- .hier_scores(st, s, composite_rel, levels); SC[[s]] <- S
-    meas[[s]] <- data.frame(system = s, rung = S$meta$system_rung, omega = S$meta$system_omega, probes = S$meta$n[["probe"]],
+    meas[[s]] <- data.frame(system = s, rung = S$meta$system_rung, omega = S$meta$system_omega, reliability = S$meta$system_rel, probes = S$meta$n[["probe"]],
                             genes = S$meta$n[["gene"]], modules = S$meta$n[["module"]], stringsAsFactors = FALSE)
     rows <- list(); RN_all <- list()
     for (L in levels) {
@@ -518,7 +523,7 @@ print.dmsa_concordance <- function(x, ...) {
   cat(sprintf("  map: %s\n  rule: %s\n", d$map_source, d$rule))
   if (!is.null(d$map_note)) cat("  note: ", d$map_note, "\n", sep = "")
   cat("  measurement:\n"); m <- x$measurement
-  for (i in seq_len(nrow(m))) cat(sprintf("    %-11s %s (omega %.2f); probes %d, genes %s, modules %d\n", m$system[i], m$rung[i], m$omega[i], m$probes[i], m$genes[i], m$modules[i]))
+  for (i in seq_len(nrow(m))) cat(sprintf("    %-11s %s (%s); probes %d, genes %s, modules %d\n", m$system[i], m$rung[i], .rel_text(m$omega[i], m$reliability[i]), m$probes[i], m$genes[i], m$modules[i]))
   cat(sprintf("  step 0 (%d level-local families):\n", d$families_tested[["step0"]])); s <- x$summary
   for (i in seq_len(nrow(s))) cat(sprintf("    %-11s %-7s units %4d | max r %.3f (null %.3f) | named %d (min maxT p %.3f) | tree-named %d\n", s$system[i], s$level[i], s$units[i], s$max_r[i], s$null_at_max[i], s$named[i], s$min_p_maxT[i], s$named_tree[i]))
   if (nrow(x$named)) { cat("  named units:\n"); nm <- x$named

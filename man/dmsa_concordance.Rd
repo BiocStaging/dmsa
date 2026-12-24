@@ -81,7 +81,9 @@ pair as \code{dmsa_frame()} does.}
 \value{
 a \code{dmsa_concordance} object: \code{$step0}, \code{$surface},
   \code{$exposure} (each one row per system x level x unit),
-  \code{$summary}, \code{$measurement}, \code{$design}.
+  \code{$summary}, \code{$measurement} (\code{omega}, of a plain average
+  of the module tones; \code{reliability}, of the score that is used),
+  \code{$design}.
 }
 \description{
 Step 0: for every unit of every level, the within-couple correlation of

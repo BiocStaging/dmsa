@@ -244,6 +244,9 @@ counts can differ; both are printed and returned
 (\code{system_measured_from}). The result is returned in \code{$levels} (one entry per opened
 system: \code{table} with one row per unit and effect, the family
 sizes, the number of units that could not be fitted). Columns:
+\code{omega}, the reliability of a plain average of the unit's
+indicators, and \code{reliability}, the reliability of the score that
+the model uses (see the value);
 \code{p_unit}, the unit's own joint-significance p; \code{p_level},
 corrected within the level-local family (the units of the system at
 that level); \code{p_tree}, corrected over all units of all levels. The
@@ -331,6 +334,14 @@ An object of class \code{dmsa_modmed}: the roles and their
   collinearity diagnostics, the moment guard, the connected-measurement
   record, the sensitivity table, and (with \code{boot > 0}) percentile
   and basic bootstrap intervals.
+
+  A measured set has two reliabilities. \code{omega} is that of a plain
+  average of its indicators. The model uses a score that weights each
+  indicator by its loading over its error variance, and
+  \code{reliability} is that score's: \eqn{1 / (1 + V)}, with \code{V} the
+  error variance that the correction takes out. The two agree when the
+  loadings are alike; when they are uneven the score is the more reliable
+  one. The correction has always used \code{V}.
 }
 \description{
 The general form of \code{\link{dmsa_mediate}}: each of the predictor(s)
@@ -387,8 +398,8 @@ which rule ran.
   In the gate of December 2026 (eight simulated designs, 170 or 394 people,
   \code{inst/validation/gate_logistic}) the effect was at most 2.4\% low,
   the moderated difference 3.8\% low, and the 95\% intervals covered the
-  true value in 94.2\% to 97.6\% of the samples. The unit's reliability
-  was about .79 there. \strong{With a low reliability the effects run
+  true value in 94.2\% to 97.6\% of the samples. The reliability
+  of the unit's score was about .79 there. \strong{With a low reliability the effects run
   low}: at .45 they were 6\% to 12\% low with 400 people and 18\% to 26\%
   low with 150. A named unit below .70 therefore draws a warning. A unit
   at the \code{"single"} rung carries the reliability that

@@ -12,7 +12,8 @@ version (`R/logistic_confirm.R`) returns the same numbers for the same score
 
 `gate_logit_v1.R`, eight cells, 1,000 replicates for bias, 500 for coverage,
 199 family-bootstrap draws; 394 people (170 in L7) on chips of six or seven;
-nine module tones with a reliability of about .79.
+nine module tones with alike loadings and a reliability of about .79, for a
+plain average (omega) and for the score alike.
 
 | Line | Result |
 |---|---|

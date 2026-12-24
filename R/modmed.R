@@ -116,7 +116,7 @@
       ms$role <- sprintf("O(rel %.2f)", composite_rel[[nm]])
     } else {
       ms <- .med_measure(TT, if (is.null(rung)) measurement else rung, label = nm, single_rel = single_rel, mod_w = attr(TT, "mod_w"))
-      ms$role <- sprintf("L(%s, omega %.2f)", ms$model, ms$omega)
+      ms$role <- sprintf("L(%s, %s)", ms$model, .rel_text(ms$omega, .score_rel(ms)))
     }
     ms$kind <- "system"; ms
   } else {
@@ -303,6 +303,9 @@
 #'   (\code{system_measured_from}). The result is returned in \code{$levels} (one entry per opened
 #'   system: \code{table} with one row per unit and effect, the family
 #'   sizes, the number of units that could not be fitted). Columns:
+#'   \code{omega}, the reliability of a plain average of the unit's
+#'   indicators, and \code{reliability}, the reliability of the score that
+#'   the model uses (see the value);
 #'   \code{p_unit}, the unit's own joint-significance p; \code{p_level},
 #'   corrected within the level-local family (the units of the system at
 #'   that level); \code{p_tree}, corrected over all units of all levels. The
@@ -397,8 +400,8 @@
 #'   In the gate of December 2026 (eight simulated designs, 170 or 394 people,
 #'   \code{inst/validation/gate_logistic}) the effect was at most 2.4\% low,
 #'   the moderated difference 3.8\% low, and the 95\% intervals covered the
-#'   true value in 94.2\% to 97.6\% of the samples. The unit's reliability
-#'   was about .79 there. \strong{With a low reliability the effects run
+#'   true value in 94.2\% to 97.6\% of the samples. The reliability
+#'   of the unit's score was about .79 there. \strong{With a low reliability the effects run
 #'   low}: at .45 they were 6\% to 12\% low with 400 people and 18\% to 26\%
 #'   low with 150. A named unit below .70 therefore draws a warning. A unit
 #'   at the \code{"single"} rung carries the reliability that
@@ -426,6 +429,14 @@
 #'   collinearity diagnostics, the moment guard, the connected-measurement
 #'   record, the sensitivity table, and (with \code{boot > 0}) percentile
 #'   and basic bootstrap intervals.
+#'
+#'   A measured set has two reliabilities. \code{omega} is that of a plain
+#'   average of its indicators. The model uses a score that weights each
+#'   indicator by its loading over its error variance, and
+#'   \code{reliability} is that score's: \eqn{1 / (1 + V)}, with \code{V} the
+#'   error variance that the correction takes out. The two agree when the
+#'   loadings are alike; when they are uneven the score is the more reliable
+#'   one. The correction has always used \code{V}.
 #' @examples
 #' ## 120 synthetic rows on the probes of three systems of the bundled Alpha
 #' ## map: HPA (X), kynurenine (M) and oxytocin (W); 60 families of two
@@ -748,7 +759,7 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     call = cl, n = n, B = B, x = x, m = m, w = w, y = y, w_on = w_on,
     direct_moderation = direct_moderation, quadratic = quadratic,
     roles = stats::setNames(vapply(vals, function(v) meas[[v]]$role, character(1)), vals),
-    measurement = stats::setNames(lapply(meas, function(ms) ms[intersect(c("kind", "role", "model", "p", "V", "omega", "determinacy", "lambda", "theta", "notes"), names(ms))]), vals),
+    measurement = stats::setNames(lapply(meas, function(ms) c(ms[intersect(c("kind", "role", "model", "p", "V", "omega", "determinacy", "lambda", "theta", "notes"), names(ms))], list(reliability = .score_rel(ms)))), vals),
     coverage = st$coverage, rule = st$rule, map_source = st$map_source, map_note = st$map_note, global_mean = st$global_mean,
     paths = core$paths, indices = core$indices, conditional = core$conditional,
     estimates = core$estimates, terms = core$terms, ci = ci,
