@@ -285,7 +285,8 @@ Returned in \code{$levels[[system]]$confirm} (\code{intervals},
 for the number of units; naming a unit because it passed the screen
 makes its interval optimistic. Named units are kept when \code{units}
 filters the table. Nothing else in the result depends on
-\code{confirm}.}
+\code{confirm}. With \code{outcome_type = "binary"} each named unit
+also gets the logistic step; see that section.}
 
 \item{outcome_type}{\code{"gaussian"} (default) or \code{"binary"}, as in
 \code{\link{dmsa_mediate}}: a linear probability model whose paths into
@@ -362,6 +363,47 @@ global mean also enter every equation as covariates. \code{sex = NULL} /
 \code{global_mean = FALSE} switch the additions off; \code{$rule} says
 which rule ran.
 }
+\section{The logistic step of a binary outcome}{
+
+  Since 0.99.41 a unit named in \code{confirm} gets, when
+  \code{outcome_type = "binary"}, its mediated effect from a logistic
+  model as well. The unit's score is replaced by its expected value given
+  the score, the predictors and the covariates; the error that remains is
+  integrated out of the logistic likelihood; and the effect is the change
+  in risk, averaged over the sample, when the mediator moves as it does
+  between two values of the predictor: half an SD below and above the mean,
+  or the two values of a two-valued column. With a moderator the effect is
+  given at 1 SD below the mean, at the mean and at 1 SD above it (or at its
+  two values), with the difference between the outer two. With
+  \code{boot > 0} the interval is the percentile interval of the resamples
+  that \code{confirm} draws anyway.
+
+  The table is \code{$levels[[system]]$confirm$logistic}; its column
+  \code{linear} holds the same quantity from the linear probability model.
+  The permutation test of the levels stays the test: this step adds an
+  estimate and an interval, no p value, and it is not corrected for the
+  number of units named.
+
+  In the gate of December 2026 (eight simulated designs, 170 or 394 people,
+  \code{inst/validation/gate_logistic}) the effect was at most 2.4\% low,
+  the moderated difference 3.8\% low, and the 95\% intervals covered the
+  true value in 94.2\% to 97.6\% of the samples. The unit's reliability
+  was about .79 there. \strong{With a low reliability the effects run
+  low}: at .45 they were 6\% to 12\% low with 400 people and 18\% to 26\%
+  low with 150. A named unit below .70 therefore draws a warning. A unit
+  at the \code{"single"} rung carries the reliability that
+  \code{single_rel} assumes, which the data do not check. The gate had
+  one predictor, continuous, and the moderator, where there was one, on
+  both stages; several predictors, two-valued columns, one moderated stage
+  and a moderated direct effect follow from the same formula and were not
+  simulated.
+
+  The step needs the unit in the role of the mediator, one mediator,
+  observed predictors and an observed moderator, no squared terms and,
+  with a chip, \code{chip_effect = "fixed"}. Otherwise it is not run, and
+  \code{$confirm$skipped_logistic} says why.
+}
+
 \examples{
 ## 120 synthetic rows on the probes of three systems of the bundled Alpha
 ## map: HPA (X), kynurenine (M) and oxytocin (W); 60 families of two

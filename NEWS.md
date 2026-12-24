@@ -1,3 +1,25 @@
+# dmsa 0.99.41
+
+* **New: the logistic step of a binary outcome** (Decisions 71 and 85 of 19
+  and 23 December 2026). In `dmsa_modmed()` with `outcome_type = "binary"`,
+  a unit named in `confirm` now also gets its mediated effect from a logistic
+  model, as a risk difference between two values of the predictor, with the
+  percentile interval of the bootstrap when `boot > 0`, and at low, mean and
+  high values of a moderator. The error left in the unit's score is
+  integrated out of the likelihood. The table is
+  `$levels[[system]]$confirm$logistic`, printed and written by
+  `dmsa_report()`, with the linear estimate of the same quantity beside it.
+  The permutation test of the levels stays the test.
+* A named unit with a reliability below .70 draws a **warning: its effects run
+  low**. The gate (`inst/validation/gate_logistic`) ran at about .79: effects
+  at most 2.4% low, coverage .942 to .976. At .45 they were 6% to 12% low with
+  400 people and 18% to 26% low with 150.
+* Where the step does not apply (a system as predictor or moderator, so every
+  call of `dmsa_mediate()`; several mediators; squared terms;
+  `chip_effect = "random"` with a chip), the result says why.
+* No number of an earlier version changes: the step uses the resamples that
+  `confirm` draws anyway.
+
 # dmsa 0.99.40
 
 * **New warning: a small panel behind the global mean** (Decision 84 of

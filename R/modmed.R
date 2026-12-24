@@ -340,7 +340,8 @@
 #'   for the number of units; naming a unit because it passed the screen
 #'   makes its interval optimistic. Named units are kept when \code{units}
 #'   filters the table. Nothing else in the result depends on
-#'   \code{confirm}.
+#'   \code{confirm}. With \code{outcome_type = "binary"} each named unit
+#'   also gets the logistic step; see that section.
 #' @param outcome_type \code{"gaussian"} (default) or \code{"binary"}, as in
 #'   \code{\link{dmsa_mediate}}: a linear probability model whose paths into
 #'   the outcome are risk differences. \code{y} must then be an observed
@@ -373,6 +374,44 @@
 #'   draws) and \code{$chip$beside} (every path and index under the other
 #'   \code{chip_effect}). Computed last, so nothing else in the result
 #'   depends on it.
+#' @section The logistic step of a binary outcome:
+#'   Since 0.99.41 a unit named in \code{confirm} gets, when
+#'   \code{outcome_type = "binary"}, its mediated effect from a logistic
+#'   model as well. The unit's score is replaced by its expected value given
+#'   the score, the predictors and the covariates; the error that remains is
+#'   integrated out of the logistic likelihood; and the effect is the change
+#'   in risk, averaged over the sample, when the mediator moves as it does
+#'   between two values of the predictor: half an SD below and above the mean,
+#'   or the two values of a two-valued column. With a moderator the effect is
+#'   given at 1 SD below the mean, at the mean and at 1 SD above it (or at its
+#'   two values), with the difference between the outer two. With
+#'   \code{boot > 0} the interval is the percentile interval of the resamples
+#'   that \code{confirm} draws anyway.
+#'
+#'   The table is \code{$levels[[system]]$confirm$logistic}; its column
+#'   \code{linear} holds the same quantity from the linear probability model.
+#'   The permutation test of the levels stays the test: this step adds an
+#'   estimate and an interval, no p value, and it is not corrected for the
+#'   number of units named.
+#'
+#'   In the gate of December 2026 (eight simulated designs, 170 or 394 people,
+#'   \code{inst/validation/gate_logistic}) the effect was at most 2.4\% low,
+#'   the moderated difference 3.8\% low, and the 95\% intervals covered the
+#'   true value in 94.2\% to 97.6\% of the samples. The unit's reliability
+#'   was about .79 there. \strong{With a low reliability the effects run
+#'   low}: at .45 they were 6\% to 12\% low with 400 people and 18\% to 26\%
+#'   low with 150. A named unit below .70 therefore draws a warning. A unit
+#'   at the \code{"single"} rung carries the reliability that
+#'   \code{single_rel} assumes, which the data do not check. The gate had
+#'   one predictor, continuous, and the moderator, where there was one, on
+#'   both stages; several predictors, two-valued columns, one moderated stage
+#'   and a moderated direct effect follow from the same formula and were not
+#'   simulated.
+#'
+#'   The step needs the unit in the role of the mediator, one mediator,
+#'   observed predictors and an observed moderator, no squared terms and,
+#'   with a chip, \code{chip_effect = "fixed"}. Otherwise it is not run, and
+#'   \code{$confirm$skipped_logistic} says why.
 #' @references Boca SM, Sinha R, Cross AJ, Moore SC, Sampson JN (2014).
 #'   Testing multiple biological mediators simultaneously.
 #'   \emph{Bioinformatics} 30, 214-220. \doi{10.1093/bioinformatics/btt633}
@@ -620,18 +659,32 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
     if (length(lost)) warning("confirm: no fitted unit of the opened system(s) is named ", paste(lost, collapse = ", "),
                               " (gene symbols, module ids or names, probe ids; the level must be among `levels`)", call. = FALSE)
   }
+  ## with a binary outcome the named units also get the logistic step (0.99.41)
+  lgt <- NULL; lskip <- NULL
+  if (!is.null(lv) && length(confirm) && !is.null(bin)) {
+    lskip <- .logit_plan(spec, x, m, w, level_role, quadratic, chip_effect, chipv)
+    if (is.null(lskip)) {
+      lX <- vapply(x, function(v) as.numeric(st$data[[v]]), numeric(n)); lw <- if (!is.null(w)) as.numeric(st$data[[w]])
+      lgt <- list(X = lX, w = lw, none = rep(NA_real_, length(x) * if (is.null(w)) 1L else 4L), fit = function(ms, ix)
+        .logit_rd(ms$f, ms$V, lX[ix, , drop = FALSE], if (!is.null(lw)) lw[ix], if (!is.null(covM)) covM[ix, , drop = FALSE], y01[ix],
+                  if (!is.null(within)) droplevels(as.factor(within$chip)[ix]),
+                  stage_a = !is.null(w) && w_on %in% c("a", "both"), stage_b = !is.null(w) && w_on %in% c("b", "both"), direct = !is.null(w) && direct_moderation))
+    }
+  }
   if (!is.null(lv) && length(confirm)) for (s in names(lv)) {
     cu <- lv[[s]]$confirm_units; lv[[s]]$confirm_units <- NULL
     if (!length(cu)) next
     cf <- list(units = vapply(cu, function(u) u$unit, character(1)), intervals = NULL, draws = 0L,
                sensitivities = if (is.null(sens_units)) NULL else sens_units[sens_units$system == s, setdiff(names(sens_units), "system"), drop = FALSE])
     if (!is.null(cf$sensitivities)) { rownames(cf$sensitivities) <- NULL; attr(cf$sensitivities, "B") <- B_sens }
+    ldraws <- list()
     if (boot > 0L) {
       s_rel <- if (spec[[s]]$role == "composite") crel[[s]] else single_rel; s_comp <- spec[[s]]$role == "composite"
       redrawn_u <- 0L
       cf$intervals <- do.call(rbind, lapply(cu, function(u) {
         mu <- meas; mu[[s]] <- u$meas
         ob <- est_of(.mm_core_v(mu, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn, 0L, NULL, "within", conditional_at, alpha_ssc, within = within))
+        LU <- NULL                                             # the logistic step, on the same resamples (0.99.41)
         BU <- matrix(NA_real_, boot, length(ob), dimnames = list(NULL, names(ob)))
         for (bb in seq_len(boot)) {
           ix <- if (is.null(brows)) sample.int(n, n, replace = TRUE) else
@@ -643,11 +696,13 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
             mb <- lapply(vals, function(v) .mm_measure_role(v, spec[[v]], tb, redo_cols(ix, wb), measurement, single_rel, crel, length(ix), rung = rungs[[v]]))
             names(mb) <- vals
             mb[[s]] <- .lv_remeasure(u, ix, measurement, s_rel, composite = s_comp, rung = if (boot_rung == "fixed") u$meas$model else NULL, from = within, to = wb)
+            if (!is.null(lgt)) LU <- rbind(LU, tryCatch(.logit_pick(lgt$fit(mb[[s]], ix)$effect, w), error = function(e) lgt$none))
             .mm_core_v(mb, x, m, w, y, w_on, direct_moderation, quadratic, if (is.null(covM)) NULL else .chip_redo(covM[ix, , drop = FALSE], within, wb), covn,
                        0L, NULL, "within", conditional_at, alpha_ssc, within = wb)
           }, error = function(e) NULL)
           if (!is.null(cc)) { eb <- est_of(cc); BU[bb, names(eb)] <- eb }
         }
+        if (!is.null(lgt)) ldraws[[paste(u$level, u$unit)]] <<- LU
         okb <- stats::complete.cases(BU)
         lo <- apply(BU[okb, , drop = FALSE], 2, stats::quantile, 0.025); hi <- apply(BU[okb, , drop = FALSE], 2, stats::quantile, 0.975)
         data.frame(level = u$level, unit = u$unit, name = u$name, rung = u$meas$model, quantity = names(ob), estimate = unname(ob),
@@ -656,6 +711,18 @@ dmsa_modmed <- function(data, methylation = NULL, map = "auto",
       }))
       rownames(cf$intervals) <- NULL; cf$draws <- boot
       if (!is.null(bin)) cf$redrawn <- redrawn_u
+    }
+    ## a binary outcome: the logistic step for the same units (0.99.41)
+    if (is.character(lskip)) cf$skipped_logistic <- lskip
+    if (!is.null(lgt)) {
+      cf$logistic <- do.call(rbind, lapply(cu, function(u) {
+        mu <- meas; mu[[s]] <- u$meas
+        pt <- .mm_core_v(mu, x, m, w, y, w_on, direct_moderation, quadratic, covM, covn, 0L, NULL, "within", conditional_at, alpha_ssc, within = within)$paths
+        e <- tryCatch(lgt$fit(u$meas, seq_len(n)), error = function(e) list(effect = matrix(NA_real_, length(x), 4L), ok = FALSE))
+        .logit_rows(u, e, .logit_linear(pt, lgt$X, lgt$w, m, w), ldraws[[paste(u$level, u$unit)]], lgt$X, lgt$w, boot)
+      }))
+      rownames(cf$logistic) <- NULL; cf$note_logistic <- .logit_note(cf$logistic)
+      if (!is.null(cf$note_logistic)) warning("confirm: ", cf$note_logistic, call. = FALSE)
     }
     lv[[s]]$confirm <- cf
   }

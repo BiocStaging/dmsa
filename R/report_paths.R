@@ -362,6 +362,7 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
     cf <- x$levels[[s]]$confirm
     if (!is.null(cf$intervals)) tabs[[paste0("confirm_", s, "_intervals")]] <- cf$intervals
     if (!is.null(cf$sensitivities)) tabs[[paste0("confirm_", s, "_battery")]] <- cf$sensitivities
+    if (!is.null(cf$logistic)) tabs[[paste0("confirm_", s, "_logistic")]] <- cf$logistic
   }
   dir.create(file.path(outdir, "figures"), recursive = TRUE,
              showWarnings = FALSE)
@@ -414,7 +415,12 @@ dmsa_report.dmsa_modmed <- function(frame, outdir = ".", overwrite = FALSE,
       "- The correction is the permutation maximum of Boca et al. (2014, Bioinformatics 30:214) on the product of the two path correlations. It has no proof of error control; see ?dmsa_modmed.",
       vapply(names(x$levels), function(s) sprintf("- Levels of %s: %s.", s, x$levels[[s]]$system_measured_from %||% "the system is measured as registered"), character(1)),
       unlist(lapply(names(x$levels), function(s) { cf <- x$levels[[s]]$confirm
-        if (is.null(cf)) NULL else sprintf("- Confirmed in %s: %s. Intervals and battery rows are for the named units only and are not corrected for the number of units.", s, paste(cf$units, collapse = ", ")) }))))
+        if (is.null(cf)) NULL else sprintf("- Confirmed in %s: %s. Intervals and battery rows are for the named units only and are not corrected for the number of units.", s, paste(cf$units, collapse = ", ")) })),
+      ## the logistic step of a binary outcome (0.99.41)
+      unlist(lapply(names(x$levels), function(s) { cf <- x$levels[[s]]$confirm
+        c(if (!is.null(cf$logistic)) sprintf("- Logistic step for the units confirmed in %s (table `confirm_%s_logistic`): the change in risk, standardized over the sample, when the mediator moves as it does between the two values of the predictor. `linear` is the same quantity from the linear probability model. The permutation test of the screen stays the test.", s, s),
+          if (!is.null(cf$note_logistic)) sprintf("- NOTE: %s.", cf$note_logistic),
+          if (!is.null(cf$skipped_logistic)) sprintf("- The logistic step was not run for %s: %s.", s, cf$skipped_logistic)) }))))
   .mr_deliver(x, outdir, tabs, figs, head_lines, notes, stub, overwrite)
 }
 

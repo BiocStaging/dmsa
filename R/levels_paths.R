@@ -381,6 +381,7 @@
                   if (!is.null(cf$sensitivities)) sprintf("; battery: %s", paste(unique(cf$sensitivities$model), collapse = ", ")) else "; no battery (sensitivities not asked)"))
       if (!is.null(cf$intervals)) { ci <- cf$intervals[grepl(if (is.null(x$w)) "^IE" else "^(IE|dtheta)", cf$intervals$quantity), , drop = FALSE]
         for (i in seq_len(nrow(ci))) cat(sprintf("      %-6s %-14s %-10s %+.4f  95%% interval [%+.4f, %+.4f]\n", ci$level[i], ci$unit[i], ci$quantity[i], ci$estimate[i], ci$lower[i], ci$upper[i])) }
+      .logit_print(cf)
     }
   }
   invisible(NULL)

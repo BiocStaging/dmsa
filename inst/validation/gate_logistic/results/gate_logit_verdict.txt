@@ -1,0 +1,27 @@
+ cell   n prevalence   b moderated nie_true nie_oracle  nie_est dif_true dif_oracle dif_est b_oracle   b_est
+   L0 394        0.3 0.7     FALSE   0.0405   0.040200 0.040000   0.0000    0.00000 0.00000  0.69600 0.68700
+   L1 394        0.3 0.7     FALSE   0.0392   0.039100 0.038200   0.0000    0.00000 0.00000  0.67000 0.64500
+   L2 394        0.1 0.7     FALSE   0.0180   0.017800 0.017700   0.0000    0.00000 0.00000  0.68600 0.66600
+   L3 394        0.3 0.0     FALSE   0.0000   0.000071 0.000313   0.0000    0.00000 0.00000  0.00532 0.00654
+   L4 394        0.3 1.2     FALSE   0.0593   0.059500 0.058100   0.0000    0.00000 0.00000  1.15000 1.09000
+   L5 394        0.3 0.7      TRUE   0.0385   0.038600 0.037800   0.0949    0.09490 0.09130  0.67400 0.64800
+   L6 394        0.3 0.7      TRUE   0.0392   0.039200 0.038200   0.0047    0.00503 0.00546  0.67200 0.65500
+   L7 170        0.3 0.7     FALSE   0.0392   0.039400 0.038600   0.0000    0.00000 0.00000  0.67700 0.65500
+
+ cell cover_nie excl0_nie cover_dif excl0_dif sd_ratio failed boot_lost reps reps_cover minutes
+   L0     0.946     0.998        NA        NA    0.973      0         0 1000        500    13.6
+   L1     0.942     0.984        NA        NA    1.080      0         0 1000        500    19.3
+   L2     0.942     0.834        NA        NA    1.050      0         0 1000        500    19.4
+   L3     0.948     0.052        NA        NA    1.090      0         0 1000        500    19.1
+   L4     0.948     0.996        NA        NA    1.050      0         0 1000        500    19.4
+   L5     0.944     0.984     0.958     0.946    1.120      0         0 1000        500    20.4
+   L6     0.956     0.990     0.976     0.030    1.070      0         0 1000        500    20.4
+   L7     0.946     0.692        NA        NA    1.120      0         0 1000        500    18.3
+
+---- the lines ----
+line 1  mediated effect against the true-score analysis, all cells but L3 (within .05): -0.004 -0.023 -0.004 -0.023 -0.021 -0.024 -0.020 pass
+line 2  no effect of the mediator, L3 (within .002 of 0): 0.0003                               pass
+line 3  moderated difference, L5 (within .05) and L6 (within .005): -0.038 0.0004              pass
+line 4  coverage of the 95% interval, eight effects and two differences (.92 to .98): 0.946 0.942 0.942 0.948 0.948 0.944 0.956 0.946 0.958 0.976 pass
+line 5  interval excludes 0 with no effect, L3 (at most .075): 0.052                           pass
+line 6  failed fits (at most .01) and bootstrap draws lost (at most .02): 0.000 0.000          pass

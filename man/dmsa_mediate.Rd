@@ -191,7 +191,8 @@ tones, so the system row of the table carries this function's system
 estimates (its p there is on the permutation streams the units share).
 \code{levels = "system"} skips them. \code{confirm} names units that
 get a bootstrap interval when \code{boot > 0}; the sensitivity battery
-for a unit is an argument of \code{dmsa_modmed()}.}
+for a unit is an argument of \code{dmsa_modmed()}, and so is the
+logistic step of a binary outcome, which needs observed predictors.}
 
 \item{outcome_type}{\code{"gaussian"} (default: a continuous outcome, and
 every call before 0.99.38) or \code{"binary"}. A binary outcome is a
