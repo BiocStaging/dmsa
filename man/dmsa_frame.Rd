@@ -66,6 +66,7 @@ dmsa_frame(
   outdir = "dmsa_output",
   autofix = TRUE,
   random_sets = 2000,
+  mod_shuffles = 999,
   id = NULL,
   time = NULL,
   change = NULL,
@@ -395,6 +396,17 @@ a piped log unreadable, so it is off under \code{Rscript} and in tests.}
 it this is silently a no-op.}
 
 \item{autofix}{TRUE: the test drive corrects what is safely correctable and}
+
+\item{mod_shuffles}{Number of shuffled moderators each unit of a moderated
+report is compared with (default 999); \code{FALSE} or \code{0} turns the
+comparison off. The p values that name a unit ask whether its interaction
+is larger than chance. \code{p_shuffled} asks whether it is larger than
+the interaction the same unit gives when the moderator is dealt out again
+among the participants, with its own distribution kept, blocks moved
+whole and, with two moderators, each person's pair kept together. It is
+an addition: it names nothing, is not corrected for the number of units,
+and changes no other column. Computed for
+\code{frame_role = "predictor"}; the breakpoint form uses at most 199.}
 
 \item{random_sets}{Number of random gene sets each system and module is
 compared with in \code{\link{dmsa_report}} (default 2000);

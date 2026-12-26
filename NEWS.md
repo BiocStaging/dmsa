@@ -1,3 +1,22 @@
+# dmsa 0.99.45
+
+* **An addition to the moderated report: p against shuffled moderators.** The
+  p values that name a unit ask whether its interaction is larger than chance.
+  `p_shuffled` asks whether it is larger than the interaction that the same
+  unit gives when the moderator is dealt out again among the participants, with
+  its own distribution kept, blocks moved whole and, with two moderators, each
+  person's pair kept together. A low value says that the result belongs to this
+  moderator. A high one says that another variable with the same distribution
+  would often do as well, as when a few people with extreme scores carry the
+  interaction.
+* It names nothing, is not corrected for the number of units, and moves no
+  other number: it has its own random stream. `summary.md` explains it in words
+  and lists the named units on each side of alpha; `tables/moderation.csv` has
+  the columns `p_shuffled` and `n_shuffles`.
+* `dmsa_frame(mod_shuffles = 999)` sets the number of shuffles; `0` turns it
+  off. It is computed when methylation is the predictor. The breakpoint form,
+  which searches 15 places in every shuffle, uses at most 199.
+
 # dmsa 0.99.44
 
 * **Fixed: the p axis of the overview and module figures.** Both figures of

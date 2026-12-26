@@ -289,6 +289,7 @@
   if (!any(lengths(ul))) return(list(table = NULL, left_out = left))
   out <- if (identical(frame$frame_role, "outcome"))
     .mod_outcome_role(frame, oc, ul) else .mod_predictor_role(frame, oc, ul)
+  out$table <- .mod_add_shuffled(out$table, frame, oc, ul)
   list(table = out$table, ushape = out$ushape, left_out = left)
 }
 
@@ -526,14 +527,14 @@
 
 ## one unit in words
 .mod_unit_words <- function(frame, h) sprintf(
-  "%s (%s level, %s; q = %.4f, best lens %s, b = %+.3f, t = %+.2f%s%s)",
+  "%s (%s level, %s; q = %.4f, best lens %s, b = %+.3f, t = %+.2f%s%s%s)",
   .rp_unit_label(frame, h$unit, h$level), h$level, .lab(frame, h$outcome),
   h$q_unit_dep, h$best_lens, h$b, h$t,
   ifelse(is.finite(h$break_z), sprintf(", break at z = %.2f%s", h$break_z,
     ifelse(is.finite(h$break_lo), sprintf(" [%.2f, %.2f]", h$break_lo,
                                           h$break_hi), "")), ""),
   ifelse(is.na(h$u_levels) | h$u_levels == "none", "",
-         paste0(", ", h$u_levels)))
+         paste0(", ", h$u_levels)), .ms_words(h))
 
 .mod_tested <- function(frame, form) paste0(.mod_term(form), " x ",
   .lab(frame, frame$mod),
@@ -562,6 +563,7 @@
     "The U-shape tests of the quadratic form at each level of the moderator",
     "(Sasabuchi, its central 90%, and Fieller's interval of the turning point)",
     "are in tables/moderation_ushape.csv."))
+  out <- c(out, .ms_md(frame, MOD))
   c(out, "", paste("The full table is tables/moderation.csv, one row per unit and",
     "form. `b` and `t` are those of the one aligned score that the figure draws;",
     "the p-values come from the three lenses under both weightings, so they need",
@@ -578,10 +580,12 @@
                 nrow(h)))
     if (!nrow(h)) h <- m[which.min(m$p_unit), , drop = FALSE]
     h <- h[order(h$q_unit_dep), , drop = FALSE]
-    cat(sprintf("   %s %s (%s, %s) q %.4f  lens %s  b %+.3f  t %+.2f%s\n",
+    cat(sprintf("   %s %s (%s, %s) q %.4f  lens %s  b %+.3f  t %+.2f%s%s\n",
                 if (any(m$selected)) "-" else "strongest:", h$unit, h$level,
                 h$outcome, h$q_unit_dep, h$best_lens, h$b, h$t,
-                ifelse(is.finite(h$break_z), sprintf("  break z %.2f", h$break_z), "")),
+                ifelse(is.finite(h$break_z), sprintf("  break z %.2f", h$break_z), ""),
+                ifelse(is.finite(h$p_shuffled %||% NA_real_),
+                       sprintf("  p shuffled %.3f", h$p_shuffled %||% NA_real_), "")),
         sep = "")
   }
   if (length(unique(M$form)) > 1L)
@@ -659,6 +663,11 @@
       "the turning point lay inside the data."), ""),
     if (.nz(frame$chip_random)) c(sprintf(paste0(
       "> %s entered every moderated model as a random intercept (REML)."),
-      .lab(frame, frame$chip_random)), ""))
+      .lab(frame, frame$chip_random)), ""),
+    if (any(is.finite(MOD$p_shuffled))) c(sprintf(paste0(
+      "> As an addition that names nothing, each unit was compared with the ",
+      "same test under %s shuffled copies of the moderator%s (blocks moved ",
+      "whole; `p_shuffled`)."), format(max(MOD$n_shuffles), big.mark = ","),
+      if (nzchar(frame$mod2)) "s, each person's pair kept together" else ""), ""))
   c(out, .rp_column_glossary(frame))
 }

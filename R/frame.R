@@ -720,6 +720,16 @@
 #' @param weighting Character. Probe weighting engine within a unit: \code{"combined"} (default) fuses the flat and reliability statistics on one shared permutation stream, \code{"flat"} weights every usable aligned probe equally, \code{"reliability"} weights each probe by its item-rest correlation with the rest of its unit. Weights are computed from methylation alone, so the permutation null is unaffected.
 #' @param w_floor Numeric. Lower bound applied to reliability weights before normalisation, so a single poorly behaved probe cannot be driven to zero influence. Ignored when \code{weighting = "flat"}.
 #'   records it; FALSE: strict errors instead.
+#' @param mod_shuffles Number of shuffled moderators each unit of a moderated
+#'   report is compared with (default 999); \code{FALSE} or \code{0} turns the
+#'   comparison off. The p values that name a unit ask whether its interaction
+#'   is larger than chance. \code{p_shuffled} asks whether it is larger than
+#'   the interaction the same unit gives when the moderator is dealt out again
+#'   among the participants, with its own distribution kept, blocks moved
+#'   whole and, with two moderators, each person's pair kept together. It is
+#'   an addition: it names nothing, is not corrected for the number of units,
+#'   and changes no other column. Computed for
+#'   \code{frame_role = "predictor"}; the breakpoint form uses at most 199.
 #' @param random_sets Number of random gene sets each system and module is
 #'   compared with in \code{\link{dmsa_report}} (default 2000);
 #'   \code{FALSE} or \code{0} turns the comparison off. The permutation p
@@ -850,8 +860,8 @@ dmsa_frame <- function(data, methylation = NULL, map = "alpha",
                        plot_type = c("png", "pdf"),
                        table_type = c("html", "docx", "rtf"),
                        outdir = "dmsa_output", autofix = TRUE,
-                       random_sets = 2000, id = NULL, time = NULL,
-                       change = NULL, exposure_timing = NULL, batch = NULL,
+                       random_sets = 2000, mod_shuffles = 999,
+                       id = NULL, time = NULL, change = NULL, exposure_timing = NULL, batch = NULL,
                        baseline_adjust = FALSE) {
   ## ---- two-time change (0.99.36): long data in, one row per person (or
   ## couple) out, then the ordinary frame on that table (R/change_frame.R)
@@ -890,6 +900,7 @@ dmsa_frame <- function(data, methylation = NULL, map = "alpha",
   }
   .fr_explicit <- !missing(frame_role)
   random_sets <- .rs_arg(random_sets)
+  mod_shuffles <- .ms_arg(mod_shuffles)
   if (!is.numeric(fdr) || length(fdr) != 1L || !is.finite(fdr) ||
       fdr <= 0 || fdr >= 1)
     stop("`fdr` must be a single number between 0 and 1 (default .10)",
@@ -2491,6 +2502,8 @@ dmsa_frame <- function(data, methylation = NULL, map = "alpha",
     ## the comparison against random gene sets (R/random_sets.R): how many
     ## sets, and the per-probe fits of the whole reference
     random_sets = random_sets, background = background,
+    ## the moderated test beside shuffled moderators (R/moderate_shuffled.R)
+    mod_shuffles = mod_shuffles,
     ## two-time change (0.99.36): the declaration, the question and the null.
     ## NULL / "exchange" for every frame built without `change =`.
     change = .chg_spec,

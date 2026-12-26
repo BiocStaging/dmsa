@@ -3571,6 +3571,9 @@ print.dmsa_report <- function(x, ...) {
     "| `p_omnibus_adj` | permutation minP of the omnibus across the family | lenses AND family, exactly | no - CONFIRMS a named unit (double dagger, `omnibus_confirmed`) |",
     if ((frame$random_sets %||% 0L) > 0L)
       "| `p_random`, `z_random`, `p_random_diffuse`, `p_random_any`, `confidence` | the system or module against random gene sets of the same size drawn from the reference (see 'Named units against random gene sets'): `p_random` on the direction-aligned score, `p_random_diffuse` on the non-directional score of the diffuse lens, `p_random_any` one comparison over both | nothing (per unit) | no - it GRADES a named unit: `high` confidence when `p_random_any` is below alpha, `moderate-to-low` otherwise |",
+    if (isTRUE(frame$moderation) && (frame$mod_shuffles %||% 0L) > 0L &&
+        !identical(frame$frame_role, "outcome"))
+      "| `p_shuffled` (moderation table) | the unit's interaction against the same test under shuffled copies of the moderator | the three lenses; NOT the family | no - an addition: a low value says that the result belongs to this moderator |",
     "",
     paste("So: name by `selected` (calibrated q at or below the FDR level",
           "within the unit's own family), report the carrying lens, the q and",
