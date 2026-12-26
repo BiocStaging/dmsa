@@ -2,7 +2,7 @@
 
 <!-- badges: start -->
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![R >= 4.0](https://img.shields.io/badge/R-%3E%3D4.0-blue.svg)](https://cran.r-project.org/)
+[![R >= 4.6.0](https://img.shields.io/badge/R-%3E%3D4.6.0-blue.svg)](https://cran.r-project.org/)
 <!-- badges: end -->
 
 **DMSA asks a directional question of a set of CpG probes: does this gene's — or
@@ -64,29 +64,36 @@ direction in 100% of its detections at every ratio.
 
 ## Installation
 
-```r
-# install.packages("remotes")
-remotes::install_github("teindor/dmsa")
-```
-
-To install the exact version used for every number in the manuscript:
-
-```r
-remotes::install_github("teindor/dmsa")
-```
-
-Or from the archived tarball on Zenodo:
+DMSA needs **R 4.6.0 or later and Bioconductor 3.24 or later**. `dmsa` itself
+declares R (>= 4.3.0), but it imports the companion package `cpgdirection`,
+which supplies the pair-level direction calls, and `cpgdirection` and its data
+package `cpgdirectionData` require R (>= 4.6.0). The direction data come from
+ExperimentHub, which does not serve them to Bioconductor 3.23: an installation
+still on 3.23 installs the packages but finds no data. `BiocManager::version()`
+shows which one you have, and `BiocManager::install(version = "3.24")` moves a
+3.23 installation up. Until the three packages are released on Bioconductor,
+install them from GitHub in this order:
 
 ```r
-install.packages("dmsa_0.99.6.tar.gz", repos = NULL, type = "source")
+install.packages(c("BiocManager", "remotes"))
+BiocManager::install("teindor/cpgdirectionData")
+BiocManager::install("teindor/cpgdirection")
+BiocManager::install("teindor/dmsa", build_vignettes = TRUE)
 ```
 
-DMSA needs base R, `data.table`, `SummarizedExperiment`, `withr` and the
-companion package `cpgdirection`, which supplies the pair-level direction
-calls. Until `cpgdirection` is released on Bioconductor, install it first with
-`remotes::install_github("teindor/cpgdirection")`. `gt`, `lme4`,
-`lmerTest`, `MASS`, `nnet` and the `Gviz` stack are optional and used only
-where noted.
+To install one fixed release rather than the current code, name its tag:
+
+```r
+BiocManager::install("teindor/dmsa@v0.99.44", build_vignettes = TRUE)
+```
+
+Each release is also archived on Zenodo
+([10.5281/zenodo.22023957](https://doi.org/10.5281/zenodo.22023957), all
+versions).
+
+The other imports (`data.table`, `SummarizedExperiment`, `withr`) are installed
+with the package. `gt`, `lme4`, `lmerTest`, `MASS`, `nnet` and the `Gviz` stack
+are optional and used only where noted.
 
 **Direction calls ship with the package.** Hand `dmsa_align()` a plain vector
 of CpG identifiers and it takes both the direction calls and the probe-to-gene
@@ -101,12 +108,47 @@ you commit. Every alignment records which map and version produced it.
 Supplying your own table still works — any data.frame with `d` and `p_plus`.
 The companion package [`cpgdirection`](https://github.com/teindor/cpgdirection)
 ([10.5281/zenodo.22024185](https://doi.org/10.5281/zenodo.22024185)) remains
-the complete resource: 3.5 million CpG-gene pairs, the further tissues, the
+the complete resource: 3.3 million CpG-gene pairs, the further tissues, the
 brain bridge and the SMR causal layer.
 
-Start with `vignette("dmsa")` — a complete worked analysis in which a
-direction-blind test reads null and DMSA recovers the signal from the same
-data.
+---
+
+## Your first analysis in five minutes
+
+One paste, simulated data, nothing to download. A gene has twelve probes; six
+are predicted to raise expression when methylated and six to lower it, so on
+the methylation scale they cancel.
+
+```r
+library(dmsa)
+
+set.seed(1)
+n <- 300L                      # participants
+K <- 12L                       # probes in the gene
+f <- rnorm(n)                  # the latent process the gene tracks
+d <- rep(c(1, -1), each = K / 2)
+M <- sapply(seq_len(K), function(j) d[j] * 0.55 * f + sqrt(1 - 0.55^2) * rnorm(n))
+colnames(M) <- sprintf("cg%04d", seq_len(K))
+dat <- data.frame(y = 0.35 * f + rnorm(n), cv = rnorm(n))
+
+# Direction-blind: average the probes, test the average
+summary(lm(rowMeans(M) ~ y + cv, data = dat))$coefficients["y", ]
+
+# DMSA: align each probe to its predicted expression direction, then test
+direction <- data.frame(cpg = colnames(M), d = d,
+                        p_plus = ifelse(d > 0, 0.9, 0.1))
+al  <- dmsa_align(direction, genes = rep("GENE1", K), level = "gene")
+res <- dmsa_triangulate(M = M, data = dat, rhs = c("y", "cv"), term = "y",
+                        units = rep("GENE1", K), alignment = al,
+                        B = 499, seed = 1)
+res[, c("unit", "n_probes", "concordance", "direction",
+        "p_coherence", "p_composite", "p_omnibus")]
+```
+
+The direction-blind estimate sits near zero; the aligned test recovers the
+signal from the same data. `vignette("dmsa")` walks through this example step
+by step, and `vignette("pipelines")` starts from minfi, sesame, ChAMP, meffil
+and ewastools output (`dmsa_import()`).
 
 ---
 
@@ -118,13 +160,13 @@ Declare the design once, then run it.
 library(dmsa)
 
 frame <- dmsa_frame(
-  data      = dat,                       # participants × (outcomes, covariates)
-  M         = meth,                      # participants × probes
-  systems   = c("hpa", "oxytocin"),      # short names; see dmsa_systems()
-  module    = TRUE,                      # system > module > gene > probe
-  outcome   = "attachment_anxiety",
-  covariates = "contract",               # sex, age, cell fractions, ctrlSVs, chip
-  B         = 1999
+  data        = dat,                     # participants × (outcomes, covariates)
+  methylation = meth,                    # participants × probes
+  systems     = c("hpa", "oxytocin"),    # short names; see dmsa_systems()
+  module      = TRUE,                    # system > module > gene > probe
+  outcomes    = "attachment_anxiety",
+  covariates  = "contract",              # sex, age, cell fractions, ctrlSVs, chip
+  B           = 1999
 )
 
 frame                                    # prints the design + every autofix applied
@@ -235,7 +277,7 @@ with a smaller sample. If you don't, pay the premium.
 | `dmsa_polarity_check()` | the sign invariants: anchors, one-sidedness, sub-process drift |
 | `dmsa_polarity_fetch()` | draft signs for your own panel from GO, OmniPath, TRRUST, SIGNOR |
 
-Run `help(package = "dmsa")` for the full index (59 exported functions).
+Run `help(package = "dmsa")` for the full index (83 exported functions).
 
 ---
 
@@ -263,8 +305,8 @@ See [`CITATION.cff`](CITATION.cff), or:
 > Zenodo. https://doi.org/10.5281/zenodo.22023957
 
 That is the **concept DOI**: it always resolves to the current release, so a
-citation made through it does not go stale. To pin one release, v0.99.6 is
-[10.5281/zenodo.22042907](https://doi.org/10.5281/zenodo.22042907).
+citation made through it does not go stale. Each release also has a DOI of its
+own, listed on that Zenodo record.
 
 ---
 

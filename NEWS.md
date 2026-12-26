@@ -1,3 +1,19 @@
+# dmsa 0.99.44
+
+* **Fixed: the p axis of the overview and module figures.** Both figures of
+  `dmsa_report()` drew their panel from 0.002, whatever the run held. A unit
+  at the permutation floor, 0.0005 at the default `B = 1999`, fell left of
+  the panel and its points were not drawn, so the strongest units were the
+  ones missing. The left limit now follows the smallest value plotted, with
+  ticks added below 0.005 as needed. A panel with nothing below 0.002 is
+  drawn as before. No number changes.
+* The README states what an installation needs (R 4.6.0 or later and
+  Bioconductor 3.24 or later, the three packages in order), opens with a
+  five-minute example, names the methylation argument of `dmsa_frame()`
+  correctly (`methylation =`), and cites the concept DOI; `CITATION.cff` is
+  at this version. The vignette gives the size of the cpgdirection resource
+  as 3.3 million pairs.
+
 # dmsa 0.99.43
 
 The moderated part of `dmsa_report()`.

@@ -749,6 +749,28 @@
   invisible(out)
 }
 
+## ---- the p axis of the module and overview figures ------------------------
+## The axis ran from 0.002 whatever the run held, so a unit at the permutation
+## floor 1/(B + 1) - 0.0005 at the default B = 1999 - fell left of the panel
+## and its points were not drawn: the strongest units were the ones missing.
+## The left limit now follows the smallest value plotted. A panel with nothing
+## below 0.002 keeps the limits, ticks and labels it always had.
+.rp_paxis <- function(...) {
+  v <- suppressWarnings(as.numeric(unlist(list(...))))
+  v <- v[is.finite(v) & v > 0]
+  base <- c(.005, .01, .02, .05, .1, .2, .5, 1)
+  if (!length(v) || min(v) >= 0.002)
+    return(list(lo = 0.002, at = base, extended = FALSE))
+  lo <- min(v) * 0.7
+  ext <- as.vector(outer(c(1, 2, 5), 10^(-9:-3)))
+  ext <- sort(ext[ext >= min(v) * (1 - 1e-9) & ext < .005])
+  ## at most three added ticks, the smallest value's own decade first
+  if (length(ext) > 3L) ext <- ext[unique(round(seq(1, length(ext), length.out = 3)))]
+  list(lo = lo, at = c(ext, base), extended = TRUE)
+}
+.rp_paxis_lab <- function(at, extended)
+  if (extended) format(at, scientific = FALSE, drop0trailing = TRUE, trim = TRUE) else NULL
+
 ## ---- the module figure per outcome ----------------------------------------
 ## The module level had no figure at all, which left the one thing DMSA can say
 ## that a gene-level engine cannot - WHERE IN THE SYSTEM the signal sits -
@@ -781,11 +803,13 @@
                "tier for the module's DEFINITION, then probe count.",
                "Bold = survives.")
   head <- .rp_head(c(4.2, 17, 4.0, 6.5), ttl, sub)
-  graphics::plot(NA, xlim = c(0.002, 1.3), ylim = c(.4, n + .6), log = "x",
+  px <- .rp_paxis(r$p_coherence_adj, r$p_composite_adj, r$p_diffuse_adj)
+  graphics::plot(NA, xlim = c(px$lo, 1.3), ylim = c(.4, n + .6), log = "x",
                  axes = FALSE, xlab = "", ylab = "")
-  at <- c(.005, .01, .02, .05, .1, .2, .5, 1)
-  graphics::axis(1, at = at, labels = format(at), cex.axis = .7,
-                 col = "grey55", col.axis = "grey30")
+  at <- px$at
+  graphics::axis(1, at = at,
+                 labels = if (px$extended) .rp_paxis_lab(at, TRUE) else format(at),
+                 cex.axis = .7, col = "grey55", col.axis = "grey30")
   graphics::abline(v = .05, lty = 2, col = "grey55")
   ## module labels wrap: they are sentences, not symbols
   lab <- vapply(as.character(r$unit), function(z)
@@ -873,21 +897,24 @@
       ## no explanatory subtitle: the visual codes are
       ## defined once in summary.md; the figure carries only its title
       head <- .rp_head(c(4.2, 11, 3.4, 5.5), ttl, "", sub_cex = .6)
-      graphics::plot(NA, xlim = c(0.002, 1.3), ylim = c(.4, n + .6),
+      px <- .rp_paxis(r$p_coherence_adj, r$p_composite_adj, r$p_diffuse_adj,
+                      r$q_unit_dep)
+      graphics::plot(NA, xlim = c(px$lo, 1.3), ylim = c(.4, n + .6),
                      log = "x", yaxt = "n", xaxt = "n", xlab = "", ylab = "",
                      bty = "n")
       ## near-threshold shading BEFORE the points so it sits underneath -
       ## keyed to the SAME statistic as bold and the dots (the naming rule)
       near <- which(is.finite(r$q_unit_dep) & r$q_unit_dep < 2 * .fdr)
       for (k in near)
-        graphics::rect(0.0015, yy[k] - .42, 1.45, yy[k] + .42,
+        graphics::rect(px$lo * 0.75, yy[k] - .42, 1.45, yy[k] + .42,
                        col = grDevices::adjustcolor(syscol[si], .10),
                        border = NA)
       graphics::abline(v = frame$alpha, col = "grey55", lty = 2)
       graphics::abline(v = .fdr, col = "black", lty = 3)
-      at <- c(.005, .01, .02, .05, .1, .2, .5, 1)
-      graphics::axis(1, at = at, labels = at, cex.axis = .62, col = "grey60",
-                     col.axis = "grey30")
+      at <- px$at
+      graphics::axis(1, at = at,
+                     labels = if (px$extended) .rp_paxis_lab(at, TRUE) else at,
+                     cex.axis = .62, col = "grey60", col.axis = "grey30")
       .ec <- if (!is.null(r$exact_confirmed)) r$exact_confirmed %in% TRUE else
         rep(FALSE, nrow(r))
       .oc2 <- if (!is.null(r$omnibus_confirmed))
