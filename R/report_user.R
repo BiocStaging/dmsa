@@ -134,120 +134,6 @@
   r
 }
 
-## composite-only moderated test for a set of units within one family
-.report_moderated <- function(frame, oc, units_list, family_label) {
-  d0 <- frame$data
-  mc <- scale(d0[[frame$mod]])[, 1]
-  m2c <- if (nzchar(frame$mod2)) scale(d0[[frame$mod2]])[, 1] else NULL
-  res <- list(); nulls <- list(); nulls_q <- list()
-  for (u in names(units_list)) {
-    cols <- units_list[[u]]$columns
-    al <- units_list[[u]]$alignment
-    S <- dmsa_scores(frame$M[, cols, drop = FALSE], al,
-                     weighting = frame$weighting %||% "combined",
-                     w_floor = frame$w_floor %||% 1.5)$aligned
-    d2 <- d0; d2$S <- as.numeric(scale(S)); d2$.mc <- mc
-    if (!is.null(m2c)) d2$.m2c <- m2c
-    d2$.sq <- d2$S^2 - mean(d2$S^2, na.rm = TRUE)
-    covs <- Filter(nzchar, c(setdiff(frame$outcome, oc), frame$covariates, frame$chip))
-    if (frame$frame_role == "predictor") {
-      lhs <- oc
-      inter <- if (is.null(m2c)) "S * .mc" else "S * .mc * .m2c"
-      term <- if (is.null(m2c)) "S:.mc" else "S:.mc:.m2c"
-    } else {
-      lhs <- "S"
-      inter <- if (is.null(m2c)) paste(oc, "* .mc") else
-        paste(oc, "* .mc * .m2c")
-      term <- if (is.null(m2c)) paste0(oc, ":.mc") else
-        paste0(oc, ":.mc:.m2c")
-    }
-    ff <- stats::as.formula(paste(lhs, "~", paste(c(inter, covs),
-                                                  collapse = " + ")))
-    f <- dmsa_model(ff, d2, term, block = frame$block, B = frame$B,
-                    seed = frame$seed, nulls = TRUE)
-    ## MODERATED NON-LINEAR. type != "linear" under moderation = TRUE used to be
-    ## silently ignored: the moderation branch returns before the shape scan
-    ## runs, so the user asked for a moderated non-linear model and received a
-    ## moderated LINEAR one with no warning. The question it should answer is
-    ## whether the CURVATURE itself depends on the moderator, so the tested term
-    ## is the moderator by squared-score product, with every lower-order term
-    ## present (S, S^2, moderator, S x moderator) for marginality.
-    fq <- NULL
-    if (frame$type != "linear") {
-      iq <- if (is.null(m2c)) "S * .mc + .sq * .mc"
-            else "S * .mc * .m2c + .sq * .mc * .m2c"
-      ffq <- stats::as.formula(paste(lhs, "~", paste(c(iq, covs),
-                                                     collapse = " + ")))
-      ## Resolve the tested term from the DESIGN rather than assuming how R
-      ## orders an interaction's name: for `S * .mc + .sq * .mc` the column is
-      ## `.mc:.sq`, not `.sq:.mc`, and guessing wrong makes dmsa_model() throw -
-      ## which, swallowed by a tryCatch, would silently produce NA.
-      want <- if (is.null(m2c)) c(".sq", ".mc") else c(".sq", ".mc", ".m2c")
-      cn <- .rp_try("moderation: quadratic design", colnames(stats::model.matrix(
-              ffq, stats::model.frame(ffq, d2, na.action = stats::na.omit))),
-              outcome = oc, fallback = "quadratic moderation term not tested")
-      tq <- NULL
-      if (!is.null(cn)) {
-        parts <- strsplit(cn, ":", fixed = TRUE)
-        ok <- vapply(parts, function(z) length(z) == length(want) &&
-                       setequal(z, want), logical(1))
-        if (any(ok)) tq <- cn[which(ok)[1L]]
-      }
-      if (is.null(tq)) {
-        warning("moderated non-linear term (", paste(want, collapse = " x "),
-                ") is not estimable for unit '", u, "' - reported as NA",
-                call. = FALSE)
-      } else {
-        fq <- tryCatch(dmsa_model(ffq, d2, tq, block = frame$block,
-                                  B = frame$B, seed = frame$seed, nulls = TRUE),
-                       error = function(e) {
-                         warning("moderated non-linear test failed for unit '",
-                                 u, "': ", conditionMessage(e), call. = FALSE)
-                         NULL })
-      }
-    }
-    res[[u]] <- data.frame(unit = u, n_probes = sum(al$s != 0, na.rm = TRUE),
-                           b = f$b, t = f$t, p_composite = f$p_perm,
-                           b_curv = if (is.null(fq)) NA_real_ else fq$b,
-                           t_curv = if (is.null(fq)) NA_real_ else fq$t,
-                           p_curv = if (is.null(fq)) NA_real_ else fq$p_perm,
-                           stringsAsFactors = FALSE)
-    nulls[[u]] <- f$null_t
-    nulls_q[[u]] <- if (is.null(fq)) NULL else fq$null_t
-  }
-  out <- do.call(rbind, res)
-  ## family maxT on |t| across units (shared permutation stream: same seed,
-  ## same blocks, same rows -> the b-th draw is the same reordering for all)
-  TN <- do.call(cbind, nulls)
-  if (!is.null(TN) && ncol(TN) > 1) {
-    mx <- apply(abs(TN), 1, max, na.rm = TRUE)
-    out$p_composite_adj <- vapply(abs(out$t), function(o)
-      (1 + sum(mx >= o, na.rm = TRUE)) / (length(mx) + 1), numeric(1))
-    o <- order(out$p_composite); out$p_composite_adj[o] <-
-      cummax(out$p_composite_adj[o])
-  } else out$p_composite_adj <- out$p_composite
-  ## A family of one has nothing to correct against, so its "adjusted" p is just
-  ## its raw p. Presenting that as family-adjusted makes an uncorrected number
-  ## look like the strongest result in the run.
-  out$n_family <- length(units_list)
-  out$corrected <- length(units_list) > 1L
-  ## the moderated-curvature term gets the same level-local maxT
-  TQ <- if (length(nulls_q) == nrow(out) &&
-            !any(vapply(nulls_q, is.null, logical(1))))
-    do.call(cbind, nulls_q) else NULL
-  if (!is.null(TQ) && ncol(TQ) > 1L && any(is.finite(out$t_curv))) {
-    mq <- apply(abs(TQ), 1, max, na.rm = TRUE)
-    out$p_curv_adj <- vapply(abs(out$t_curv), function(o)
-      if (!is.finite(o)) NA_real_ else
-        (1 + sum(mq >= o, na.rm = TRUE)) / (length(mq) + 1), numeric(1))
-    ok <- which(is.finite(out$p_curv_adj))
-    if (length(ok)) { oq <- ok[order(out$p_curv[ok])]
-                      out$p_curv_adj[oq] <- cummax(out$p_curv_adj[oq]) }
-  } else out$p_curv_adj <- out$p_curv
-  out$family <- family_label
-  out
-}
-
 ## shape scan: non-linear / exponential arms on the aligned score (ACAT)
 .report_shape <- function(frame, oc, cols, al, nulls = FALSE) {
   S <- as.numeric(scale(dmsa_scores(frame$M[, cols, drop = FALSE], al,
@@ -1373,6 +1259,7 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
            "No report was written.", call. = FALSE)
   }
   all_res <- list(); mod_res <- list(); shape_rows <- list(); mod_out <- list()
+  mod_ush <- list()
   ## the per-probe fits each gene test was built from (one
   ## data.frame per outcome x system), so the locus panel draws the
   ## test's own numbers; and the rows every locus panel actually drew
@@ -1385,23 +1272,12 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
   for (oc in frame$outcome) {
     .oty <- .rp_otype(frame, oc)   # this outcome's declared family
     if (frame$moderation) {
-      ## composite-only, per spec: interactions ride the composite lens
-      ## (families validated for every outcome before the loop).
-      ## MODERATION NO LONGER REPLACES THE MAIN ANALYSIS (a moderation run
-      ## once produced no system/module/gene results or figures at all):
-      ## the moderated battery runs IN ADDITION to the
-      ## main triangulation, so one report carries both. The price is
-      ## runtime - both batteries permute.
-      for (lv in intersect(levels_on, c("system", "gene", "module", "probe"))) {
-        units_list <- .rp_units(frame, lv, weighted_only = TRUE)
-        mod_out[[lv]] <- attr(units_list, "left_out")
-        for (fam in names(units_list)) {
-          if (!length(units_list[[fam]])) next
-          mo <- .report_moderated(frame, oc, units_list[[fam]], fam)
-          mo$level <- lv; mo$outcome <- oc
-          mod_res[[paste(oc, lv, fam)]] <- mo
-        }
-      }
+      ## Every unit of every level, under the three lenses of the main report
+      ## (R/moderate_lenses.R). It runs IN ADDITION to the main triangulation,
+      ## so one report carries both.
+      mo <- .report_moderated(frame, oc, levels_on)
+      mod_out[[oc]] <- mo$left_out; mod_res[[oc]] <- mo$table
+      mod_ush[[oc]] <- mo$ushape
     }
     ## The shape scan runs at every declared level, not only at the system.
     ## An aligned tone score exists for a module and for a gene too, so there
@@ -1575,60 +1451,22 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
                                         if (all(!is.finite(z))) NA else
                                           which.min(z))]
   }
-  MOD <- if (length(mod_res)) do.call(rbind, mod_res) else NULL
+  MOD <- if (length(mod_res)) .mod_finish(do.call(rbind, mod_res), frame) else NULL
+  MOD_U <- if (length(mod_ush)) do.call(rbind, mod_ush) else NULL
+  if (!is.null(MOD) && length(unique(MOD$form)) > 1L)
+    warning(.mod_forms_warning(unique(MOD$form)), call. = FALSE)
   ## units the moderated test left out: no weighted direction call, so no
   ## aligned score. Said once on the console, listed in the returned object,
   ## in summary.md and in tables/moderation_left_out.csv.
-  MOD_OUT <- if (length(mod_out)) do.call(rbind, mod_out) else NULL
+  MOD_OUT <- if (length(mod_out)) unique(do.call(rbind, mod_out)) else NULL
   if (!is.null(MOD_OUT)) {
     rownames(MOD_OUT) <- NULL
     message("  ", .rp_left_out_words(MOD_OUT))
   }
   SHAPE <- if (length(shape_rows)) do.call(rbind, shape_rows) else NULL
-  ## A module whose only direction-called gene is X, and that gene whose only
-  ## probe is p, are THE SAME DATA at three level names. They produce identical
-  ## statistics and were being listed as three separate survivors, which
-  ## silently multiplies the apparent number of findings. Mark the duplicates.
-  if (!is.null(MOD) && nrow(MOD)) {
-    key <- paste(MOD$outcome, round(MOD$t, 8), round(MOD$b, 8))
-    rank <- match(MOD$level, c("system", "module", "gene", "probe"))
-    MOD$same_as <- NA_character_
-    for (k in unique(key)) {
-      i <- which(key == k)
-      if (length(i) < 2L) next
-      i <- i[order(rank[i])]                       # coarsest level first
-      MOD$same_as[i[-1]] <- MOD$unit[i[1]]
-      ## A duplicate must be corrected as the unit it duplicates. A gene with a
-      ## single direction-called probe creates a PROBE family of one, where maxT
-      ## has nothing to correct against, so the identical measurement came out at
-      ## the raw p (e.g. .04) while the gene-level twin, corrected across its
-      ## 6-gene family, failed at .12. The finer unit then "survived" purely
-      ## because its family had one member - and, being a duplicate, it was also
-      ## excluded from the figures, so the run reported a survivor it never drew.
-      ## Inherit the coarsest twin's adjusted p; keep each unit's own value in a
-      ## separate column so the inheritance is auditable.
-      for (cc in c("p_composite_adj", "p_curv_adj")) {
-        if (!cc %in% names(MOD)) next
-        own <- paste0(cc, "_own")
-        if (!own %in% names(MOD)) MOD[[own]] <- MOD[[cc]]
-        MOD[[cc]][i[-1]] <- MOD[[cc]][i[1]]
-      }
-    }
-    MOD$distinct <- is.na(MOD$same_as)
-  }
-  if (!is.null(MOD)) {
-    MOD$selected <- is.finite(MOD$p_composite_adj) &
-                    MOD$p_composite_adj < frame$alpha
-    ## The moderated-curvature arm (S^2 x mod) carries its OWN adjusted p.
-    ## Keying `selected` on the linear product alone meant a run whose only
-    ## survivors were moderated curvature named nine of them in prose and drew
-    ## no figure at all - and any user filtering moderation$selected saw none
-    ## of them.
-    MOD$curv_selected <- if (is.null(MOD$p_curv_adj)) rep(FALSE, nrow(MOD)) else
-      is.finite(MOD$p_curv_adj) & MOD$p_curv_adj < frame$alpha
-    MOD$any_selected <- MOD$selected | MOD$curv_selected
-  }
-
+  ## the break of a named unit gets its interval, and a named quadratic its
+  ## U-shape tests at the moderator's levels
+  if (!is.null(MOD)) MOD <- .mod_describe(MOD, MOD_U, frame)
   ## ---- probe level inside surviving genes -------------------------------
   probe_res <- NULL
   if (!is.null(RES) && "probe" %in% levels_on) {
@@ -1724,14 +1562,16 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
   if (frame$plots && !is.null(MOD)) {
     ## draw linear-product AND curvature survivors; `distinct` keeps a unit that
     ## repeats the same data at another level from getting a duplicate panel
-    mh <- MOD[MOD$any_selected &
+    mh <- MOD[MOD$selected &
               (if (is.null(MOD$distinct)) TRUE else MOD$distinct), ,
               drop = FALSE]
     for (i in seq_len(nrow(mh))) {
       fp <- file.path(outdir, "figures",
                       paste0("moderation_", gsub("[^A-Za-z0-9]+", "_",
                                .rp_unit_file(frame, mh$unit[i], mh$level[i])),
-                             "_", .rp_oc_file(mh$outcome[i])))
+                             "_", .rp_oc_file(mh$outcome[i]),
+                             if (length(unique(MOD$form)) > 1L)
+                               paste0("_", mh$form[i])))
       if (!is.null(.rp_fig_moderation(frame, mh[i, ], fp)))
         figs <- c(figs, paste0(fp, ".", frame$plot_type))
       ## companion surface for a moderated non-linear model
@@ -1864,11 +1704,17 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
     }
     if (!is.null(MOD)) {
       .rp_write_table(.rp_add_unit_label(frame, MOD), file.path(outdir, "tables", "moderation"), frame,
-                      sprintf("DMSA - frame x %s%s (composite lens)",
+                      sprintf("DMSA - frame x %s%s",
                               frame$mod,
                               if (nzchar(frame$mod2))
                                 paste0(" x ", frame$mod2) else ""))
       tabs <- c(tabs, file.path(outdir, "tables", "moderation"))
+      if (!is.null(MOD_U)) {
+        utils::write.csv(MOD_U, file.path(outdir, "tables",
+                                          "moderation_ushape.csv"),
+                         row.names = FALSE)
+        tabs <- c(tabs, file.path(outdir, "tables", "moderation_ushape"))
+      }
     }
     if (!is.null(SHAPE)) {
       .rp_write_table(.rp_add_unit_label(frame, SHAPE), file.path(outdir, "tables", "shape"), frame,
@@ -1952,58 +1798,7 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
                 " frame_role = outcome: the named columns PREDICT the methylation frame; direction language is expression tone." else ""),
       "", .chg_report_md(frame, CHG), "## Summary", "")
     if (frame$moderation && !is.null(MOD)) {
-      mh <- MOD[MOD$selected, , drop = FALSE]
-      tp <- MOD[which.min(MOD$p_composite), ]
-      md <- c(md, sprintf(
-        "Moderation (composite lens - the one lens that carries to products): %d unit(s) tested across %d level-local famil%s for frame x %s%s, B = %d each. %s. Strongest interaction: %s (%s level, b = %+.3f, t = %+.2f, raw p %.4f, family-adjusted %.4f).%s",
-        nrow(MOD), length(unique(MOD$family)),
-        if (length(unique(MOD$family)) == 1) "y" else "ies",
-        frame$mod,
-        if (nzchar(frame$mod2)) paste0(" x ", frame$mod2) else "", frame$B,
-        if (nrow(mh)) paste0(nrow(mh), " survive",
-          { nd <- sum(mh$distinct, na.rm = TRUE)
-            if (nd < nrow(mh)) sprintf(
-              " (%d distinct; the rest are the SAME data at another level - a module whose only direction-called gene is that gene, or a gene whose only probe is that probe)",
-              nd) else "" }, ": ",
-          paste(sprintf("%s (%s, adj %.4f%s%s)", .rp_unit_label(frame, mh$unit, mh$level),
-                        .lab(frame, mh$outcome), mh$p_composite_adj,
-                        ifelse(!is.na(mh$n_family) & mh$n_family == 1L,
-                               " - FAMILY OF 1, so uncorrected", ""),
-                        ifelse(!is.na(mh$same_as),
-                               paste0(" = ", mh$same_as), "")),
-                collapse = "; "))
-        else "None survives its family correction - a calibrated null, not a failed run",
-        .rp_unit_label(frame, tp$unit, tp$level), tp$level, tp$b, tp$t, tp$p_composite, tp$p_composite_adj,
-        if (!nrow(mh)) " The full per-unit table is tables/moderation.csv."
-        else ""))
-      if (frame$type != "linear") {
-        ch <- MOD[is.finite(MOD$p_curv_adj) & MOD$p_curv_adj < frame$alpha, ,
-                  drop = FALSE]
-        tq <- if (any(is.finite(MOD$p_curv)))
-          MOD[which.min(MOD$p_curv), ] else NULL
-        md <- c(md, "", sprintf(paste0(
-          "Moderated non-linearity (`type = \"%s\"`): the same %d unit(s) were ",
-          "also tested for whether the CURVATURE of the tone score depends on ",
-          "%s - tested term %s x %s, with S, S^2, %s and S x %s all in the ",
-          "model. %s%s"),
-          frame$type, nrow(MOD), .lab(frame, frame$mod), "S^2",
-          .lab(frame, frame$mod), .lab(frame, frame$mod), .lab(frame, frame$mod),
-          if (nrow(ch)) paste0(nrow(ch), " survive",
-            { nd <- sum(ch$distinct, na.rm = TRUE)
-              if (nd < nrow(ch)) sprintf(
-                " (%d distinct; the rest repeat the same data at another level)",
-                nd) else "" }, ": ",
-            paste(sprintf("%s (%s, adj %.4f%s)", .rp_unit_label(frame, ch$unit, ch$level),
-                          .lab(frame, ch$outcome),
-                          ch$p_curv_adj,
-                          ifelse(!is.na(ch$same_as), paste0(" = ", ch$same_as), "")),
-                  collapse = "; "))
-          else "None survives its family correction",
-          if (!is.null(tq) && is.finite(tq$p_curv))
-            sprintf(". Strongest: %s (%s level, b = %+.3f, t = %+.2f, raw p %.4f, adjusted %.4f).",
-                    .rp_unit_label(frame, tq$unit, tq$level), tq$level, tq$b_curv, tq$t_curv, tq$p_curv,
-                    tq$p_curv_adj) else "."))
-      }
+      md <- c(md, .mod_md(frame, MOD, MOD_U))
     } else if (!is.null(RES)) {
       hits <- RES[RES$selected & RES$level == "gene", , drop = FALSE]
       .fdr <- frame$fdr %||% .10
@@ -2410,7 +2205,7 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
               paste0(.rp_left_out_words(MOD_OUT), "."),
               if (frame$tables) "Full list: `tables/moderation_left_out.csv`.")
     md <- c(md, if (frame$moderation && !is.null(MOD))
-                  .rp_mod_block(frame, MOD, nrow(frame$data))
+                  .mod_block(frame, MOD, MOD_U, nrow(frame$data))
                 else .rp_report_block(frame, RES, nrow(frame$data), SHAPE))
     ## summary.md is UTF-8 whatever the session locale: the badge daggers
     ## (\u2020 / \u2021) were written as "<U+2020>" under a C/POSIX locale,
@@ -2453,7 +2248,8 @@ dmsa_report.dmsa_frame <- function(frame, progress = NULL, beep = NULL,
             " (the analysis itself is unaffected)")
 
   structure(list(results = RES, moderation = MOD,
-                 moderation_left_out = MOD_OUT, shape = SHAPE,
+                 moderation_left_out = MOD_OUT, moderation_ushape = MOD_U,
+                 shape = SHAPE,
                  change = CHG,
                  random_sets = RS,
                  probes = probe_res, qc = .rp_qc_rows(),
@@ -2655,39 +2451,7 @@ print.dmsa_report <- function(x, ...) {
                     "  OMNIBUS-CONFIRMED" else ""))
   }
   if (!is.null(x$moderation)) {
-    M <- x$moderation
-    mh <- M[M$selected, , drop = FALSE]
-    tp <- M[which.min(M$p_composite), ]
-    cat(sprintf("  moderation (composite): %d unit(s) tested in %d famil%s -> %d survive\n",
-                nrow(M), length(unique(M$family)),
-                if (length(unique(M$family)) == 1) "y" else "ies", nrow(mh)))
-    cat(sprintf("   strongest: %-12s %s level  b %+.3f  t %+.2f  p %.4f  adj %.4f\n",
-                tp$unit, tp$level, tp$b, tp$t, tp$p_composite,
-                tp$p_composite_adj))
-    ## one line per DISTINCT survivor: a probe that also survives as its
-    ## gene's or module's only member used to print three near-identical
-    ## lines with a cryptic "[= cgX]" tail
-    .dk <- paste(mh$unit, mh$outcome)
-    for (i in which(!duplicated(.dk))) {
-      .nlv <- sum(.dk == .dk[i])
-      cat(sprintf("   - %s (%s) adj %.4f%s%s\n", mh$unit[i], mh$outcome[i],
-                  mh$p_composite_adj[i],
-                  if (isTRUE(mh$n_family[i] == 1L)) "  [family of 1: uncorrected]" else "",
-                  if (.nlv > 1L)
-                    sprintf("  [same data at %d levels: %s]", .nlv,
-                            paste(mh$level[.dk == .dk[i]], collapse = "/"))
-                  else ""))
-    }
-    if (!is.null(M$p_curv) && any(is.finite(M$p_curv))) {
-      cq <- M[which.min(M$p_curv), ]
-      ch <- M[is.finite(M$p_curv_adj) &
-              M$p_curv_adj < (x$frame_args$alpha %||% 0.05), , drop = FALSE]
-      cat(sprintf("  moderated non-linearity (S^2 x %s): %d survive%s; strongest %s b %+.3f t %+.2f p %.4f adj %.4f\n",
-                  x$frame_args$mod, nrow(ch),
-                  { nd <- sum(ch$distinct, na.rm = TRUE)
-                    if (nrow(ch) && nd < nrow(ch)) sprintf(" (%d distinct)", nd) else "" },
-                  cq$unit, cq$b_curv, cq$t_curv, cq$p_curv, cq$p_curv_adj))
-    }
+    .mod_print(x$moderation, x$frame_args)
   }
   if (!is.null(x$shape)) {
     S <- x$shape
@@ -2952,11 +2716,32 @@ print.dmsa_report <- function(x, ...) {
 ## 3D surface makes extrapolation look like data in a way a scatterplot never
 ## does. Grid cells with no observation nearby are drawn grey, and the fraction
 ## of the surface that is unsupported is printed on the figure.
+## The curved column a moderation figure draws, from the unit's own form: `f`
+## is the model's column, `d1` and `d2` its derivatives in the score. `bend` is
+## what the second panel shows of it.
+.rp_mod_basis <- function(row, S) {
+  form <- as.character(row$form)
+  if (form == "exponential") {
+    e <- exp(pmin(S, 5)); m <- mean(e, na.rm = TRUE); sg <- stats::sd(e, na.rm = TRUE)
+    return(list(name = form, f = function(x) (exp(pmin(x, 5)) - m) / sg,
+         d1 = function(x) ifelse(x < 5, exp(x), 0) / sg, bend = 1 / sg,
+         what = "curvature", ylab = "curvature of the tone-score effect at the mean score"))
+  }
+  if (form == "breakpoint") { ct <- row$break_z
+    return(list(name = form, f = function(x) pmax(x - ct, 0),
+         d1 = function(x) as.numeric(x > ct), bend = 1, cut = ct,
+         what = "change of slope at the break",
+         ylab = sprintf("change of slope at the break (z = %.2f)", ct))) }
+  m <- mean(S^2, na.rm = TRUE)
+  list(name = form, f = function(x) x^2 - m, d1 = function(x) 2 * x, bend = 2,
+       what = "curvature", ylab = "curvature of the tone-score effect")
+}
+
 .rp_fig_surface <- function(frame, row, file) {
   ## drawn only for a moderated NON-LINEAR model: a plain shape scan has one
   ## predictor and therefore no second axis, and a three-way has two moderators
   ## (the sliced-panel figure is the right object there).
-  if (identical(frame$type, "linear") || nzchar(frame$mod2 %||% ""))
+  if (identical(as.character(row$form), "linear") || nzchar(frame$mod2 %||% ""))
     return(invisible(NULL))
   ul <- try(.rp_units(frame, row$level), silent = TRUE)
   if (inherits(ul, "try-error") || is.null(ul[[row$family]]))
@@ -2973,7 +2758,8 @@ print.dmsa_report <- function(x, ...) {
   sg <- stats::sd(d[[frame$mod]], na.rm = TRUE)
   if (!is.finite(sg) || sg <= 0) return(invisible(NULL))
   d$.mc <- (d[[frame$mod]] - mu) / sg
-  d$.sq <- d$S^2 - mean(d$S^2, na.rm = TRUE)
+  bz <- .rp_mod_basis(row, d$S)
+  d$.sq <- bz$f(d$S)
   covs <- Filter(nzchar, c(setdiff(frame$outcome, oc), frame$covariates,
                            frame$chip))
   ff <- stats::as.formula(paste(oc, "~",
@@ -2989,14 +2775,13 @@ print.dmsa_report <- function(x, ...) {
   ng <- 40L
   gs <- seq(min(S), max(S), length.out = ng)
   gm <- seq(min(M), max(M), length.out = ng)
-  msq <- mean(d$S^2, na.rm = TRUE)
   g <- function(n) if (n %in% names(cf)) unname(cf[n]) else 0
   ## the quadratic-by-moderator column is written `.mc:.sq` by R, not `.sq:.mc`
   qn <- intersect(c(".sq:.mc", ".mc:.sq"), names(cf))
   bq <- if (length(qn)) unname(cf[qn[1]]) else 0
   Z <- outer(gs, gm, function(x, m)
-    g("(Intercept)") + g("S") * x + g(".sq") * (x^2 - msq) + g(".mc") * m +
-    g("S:.mc") * x * m + bq * (x^2 - msq) * m)
+    g("(Intercept)") + g("S") * x + g(".sq") * bz$f(x) + g(".mc") * m +
+    g("S:.mc") * x * m + bq * bz$f(x) * m)
   ## support: is there an observation within one bandwidth of this cell?
   hx <- 0.12 * diff(range(S)); hy <- 0.12 * diff(range(M))
   sup <- outer(gs, gm, function(x, m)
@@ -3009,8 +2794,7 @@ print.dmsa_report <- function(x, ...) {
   ttl <- sprintf("%s x %s -> %s   (%s level, moderated %s surface)",
                  .rp_unit_label(frame, row$unit, row$level),
                  .lab(frame, frame$mod), .lab(frame, oc), row$level,
-                 if (identical(frame$type, "exponential")) "exponential" else
-                   "quadratic")
+                 bz$name)
   sub <- sprintf("grey / blank = unsupported: %.0f%% of this surface is extrapolation",
                  pct_extrap)
   tf <- .rp_fit(ttl, cex = .8); sf <- .rp_fit(sub, cex = .6)
@@ -3099,10 +2883,11 @@ print.dmsa_report <- function(x, ...) {
   ## CURVED model - otherwise the table reports moderated curvature while the
   ## figure shows straight simple slopes, and the picture contradicts the
   ## analysis it is supposed to illustrate.
-  curved <- frame$type != "linear" && !has2
-  d$.sq <- d$S^2 - mean(d$S^2, na.rm = TRUE)
-  inter <- if (has2) "S * .mc * .m2c" else
-    if (curved) "S * .mc + .sq * .mc" else "S * .mc"
+  curved <- !identical(as.character(row$form), "linear")
+  bz <- .rp_mod_basis(row, d$S)
+  d$.sq <- bz$f(d$S)
+  inter <- paste0("S * .mc", if (has2) " * .m2c",
+                  if (curved) paste0(" + .sq * .mc", if (has2) " * .m2c"))
   .k_oc <- (frame$outcome_kind %||% list())[[oc]]
   .bin <- !is.null(.k_oc) && identical(.k_oc$kind, "binary") &&
           !is.na(.k_oc$hi)
@@ -3138,35 +2923,28 @@ print.dmsa_report <- function(x, ...) {
   V <- stats::vcov(fit); cf <- stats::coef(fit)[rownames(V)]
   if (!"S" %in% names(cf)) return(invisible(NULL))
 
-  ## d(outcome)/d(tone score) at a given moderator position, as a contrast over
-  ## the coefficient vector - one expression that covers two- and three-way.
-  ## name-safe lookup: R writes the quadratic-by-moderator column as `.mc:.sq`
-  qn <- { nm <- names(cf); pr <- strsplit(nm, ":", fixed = TRUE)
-          hit <- vapply(pr, function(z) length(z) == 2L &&
-                          setequal(z, c(".sq", ".mc")), logical(1))
-          if (any(hit)) nm[which(hit)[1L]] else NA_character_ }
-  ctr <- function(m, m2 = 0, at_s = 0) {
-    cc <- stats::setNames(numeric(length(cf)), names(cf))
-    cc["S"] <- 1
-    if (curved) {
-      if (".sq" %in% names(cc)) cc[".sq"] <- 2 * at_s
-      if (!is.na(qn)) cc[qn] <- 2 * at_s * m
-    }
-    if ("S:.mc" %in% names(cc)) cc["S:.mc"] <- m
-    if (has2) {
-      if ("S:.m2c" %in% names(cc)) cc["S:.m2c"] <- m2
-      if ("S:.mc:.m2c" %in% names(cc)) cc["S:.mc:.m2c"] <- m * m2
-    }
-    cc
-  }
+  ## Every quantity drawn is a contrast over the coefficients. A coefficient
+  ## is read by the parts of its name, whatever order R wrote them in:
+  ## S or .sq, times the moderators present in it.
+  prt <- strsplit(names(cf), ":", fixed = TRUE)
+  known <- vapply(prt, function(z) all(z %in% c("S", ".sq", ".mc", ".m2c")), TRUE)
+  contrast <- function(m, m2, vS, vQ, vM = 0) vapply(seq_along(cf), function(i) {
+    z <- prt[[i]]; if (!known[i]) return(0)
+    w <- (if (".mc" %in% z) m else 1) * (if (".m2c" %in% z) m2 else 1)
+    w * (if ("S" %in% z) vS else if (".sq" %in% z) vQ else vM)
+  }, numeric(1))
+  ## d(outcome)/d(tone score); the bend of the curve; the fitted component
+  ctr <- function(m, m2 = 0, at_s = 0)
+    contrast(m, m2, 1, if (curved) bz$d1(at_s) else 0)
+  curvc <- function(m, m2 = 0) contrast(m, m2, 0, bz$bend)
+  comp <- function(x, m, m2 = 0, mods = FALSE) vapply(seq_along(x), function(i)
+    sum(cf * contrast(if (length(m) > 1L) m[i] else m,
+                      if (length(m2) > 1L) m2[i] else m2,
+                      x[i], if (curved) bz$f(x[i]) else 0, as.numeric(mods))),
+    numeric(1))
   slope <- function(m, m2 = 0, at_s = 0) sum(ctr(m, m2, at_s) * cf)
   sse   <- function(m, m2 = 0, at_s = 0) { cc <- ctr(m, m2, at_s)
                                            sqrt(drop(cc %*% V %*% cc)) }
-  ## curvature = d2(y)/dS2 = 2 * (b_sq + b_sq:mc * m); its own contrast
-  curvc <- function(m) { cc <- stats::setNames(numeric(length(cf)), names(cf))
-    if (".sq" %in% names(cc)) cc[".sq"] <- 2
-    if (!is.na(qn)) cc[qn] <- 2 * m
-    cc }
   dfr <- stats::df.residual(fit); crit <- stats::qt(.975, dfr)
 
   mfd <- fit$model
@@ -3213,16 +2991,9 @@ print.dmsa_report <- function(x, ...) {
   fp <- .rp_dev(frame, file, width = if (.mod2lvl) 6.8 else 10.5,
                 height = 4.6 * length(at2))
   on.exit(grDevices::dev.off(), add = TRUE)
-  pq  <- if (is.null(row$p_curv_adj)) NA_real_ else row$p_curv_adj
-  lin_ok  <- is.finite(row$p_composite_adj) && row$p_composite_adj < frame$alpha
-  curv_ok <- curved && is.finite(pq) && pq < frame$alpha
-  parm <- if (curv_ok && !lin_ok)
-      sprintf("moderated curvature adj p = %.4f   |   linear product adj p = %.4f",
-              pq, row$p_composite_adj)
-    else if (curved && is.finite(pq))
-      sprintf("family-adjusted p = %.4f   |   moderated curvature adj p = %.4f",
-              row$p_composite_adj, pq)
-    else sprintf("family-adjusted p = %.4f", row$p_composite_adj)
+  parm <- sprintf("%s form   |   q = %.4f   |   best lens: %s   |   adj p: coherence %.4f, composite %.4f, diffuse %.4f",
+                  row$form, row$q_unit_dep, row$best_lens, row$p_coherence_adj,
+                  row$p_composite_adj, row$p_diffuse_adj)
   ## Fit the title BEFORE par(mfrow) is set. Two reasons: par("cex") is still 1
   ## here, which is the scale outer text is drawn at (inside a 2x2 layout it
   ## drops to 0.83 and the measurement comes out 1.2x too small); and the outer
@@ -3251,18 +3022,8 @@ print.dmsa_report <- function(x, ...) {
 
   for (a2 in at2) {
     ## ---- panel 1: simple slopes over the partial residuals ----------------
-    if (.bin) pres <- NULL else if (curved) {
-      bS_i <- unname(cf["S"]) + (if ("S:.mc" %in% names(cf))
-        unname(cf["S:.mc"]) * mcv else 0)
-      bQ_i <- (if (".sq" %in% names(cf)) unname(cf[".sq"]) else 0) +
-              (if (!is.na(qn)) unname(cf[qn]) * mcv else 0)
-      pres <- as.numeric(stats::residuals(fit)) + bS_i * Sv +
-              bQ_i * (Sv^2 - mean(Sv^2, na.rm = TRUE))
-    } else {
-      sl_i <- vapply(seq_along(Sv), function(i)
-        slope(mcv[i], if (has2) m2v[i] else 0), numeric(1))
-      pres <- as.numeric(stats::residuals(fit)) + sl_i * Sv
-    }
+    pres <- if (.bin) NULL else
+      as.numeric(stats::residuals(fit)) + comp(Sv, mcv, m2v)
     ## Colour the points on a continuous ramp rather than by tertile: a
     ## moderator like an adversity count is heavily tied at zero, and its
     ## lower quantiles collapse onto the same break.
@@ -3277,16 +3038,7 @@ print.dmsa_report <- function(x, ...) {
       ## probability display: observed 0/1 jittered, fitted P(high level)
       ## per moderator level, covariates absorbed into an average intercept
       lp <- as.numeric(stats::predict(fit))          # linear predictor
-      msq1 <- mean(Sv^2, na.rm = TRUE)
-      g1 <- function(n) if (n %in% names(cf)) unname(cf[n]) else 0
-      .contrib <- function(x, m, m2) {
-        e <- g1("S") * x + g1(".mc") * m + g1("S:.mc") * x * m
-        if (has2) e <- e + g1(".m2c") * m2 + g1("S:.m2c") * x * m2 +
-          g1(".mc:.m2c") * m * m2 + g1("S:.mc:.m2c") * x * m * m2
-        if (curved) e <- e + g1(".sq") * (x^2 - msq1) +
-          (if (!is.na(qn)) unname(cf[qn]) else 0) * (x^2 - msq1) * m
-        e
-      }
+      .contrib <- function(x, m, m2) comp(x, m, m2, mods = TRUE)
       eta0 <- mean(lp - .contrib(Sv, mcv, if (has2) m2v else 0),
                    na.rm = TRUE)
       y01 <- mfd$.oc01
@@ -3317,17 +3069,12 @@ print.dmsa_report <- function(x, ...) {
                    bty = "n")
     graphics::abline(h = 0, col = "grey85")
     if (curved) {
-      ## partial component for S AND S^2, so the drawn curve is the fitted one
+      ## the drawn curve is the fitted one: the score and its curved column
+      if (!is.null(bz$cut))
+        graphics::abline(v = bz$cut, lty = 2, col = "grey45")
       gs <- seq(min(Sv), max(Sv), length.out = 200)
-      for (k in seq_along(slev)) {
-        m <- slev[k]
-        bS <- unname(cf["S"]) + (if ("S:.mc" %in% names(cf))
-          unname(cf["S:.mc"]) * m else 0)
-        bQ <- (if (".sq" %in% names(cf)) unname(cf[".sq"]) else 0) +
-              (if (!is.na(qn)) unname(cf[qn]) * m else 0)
-        graphics::lines(gs, bS * gs + bQ * (gs^2 - mean(Sv^2, na.rm = TRUE)),
-                        col = .lcols[k], lwd = 2.2)
-      }
+      for (k in seq_along(slev))
+        graphics::lines(gs, comp(gs, slev[k], a2), col = .lcols[k], lwd = 2.2)
     } else
     for (k in seq_along(slev))
       graphics::abline(a = 0, b = slope(slev[k], a2), col = .lcols[k],
@@ -3378,8 +3125,8 @@ print.dmsa_report <- function(x, ...) {
       ## J-N is about a slope, and with curvature the slope depends on the score
       ## as well as the moderator - so the honest analogue is the CURVATURE as a
       ## function of the moderator: where is the relationship bent at all?
-      sl <- vapply(gz, function(z) sum(curvc(z) * cf), numeric(1))
-      se <- vapply(gz, function(z) { cc <- curvc(z)
+      sl <- vapply(gz, function(z) sum(curvc(z, a2) * cf), numeric(1))
+      se <- vapply(gz, function(z) { cc <- curvc(z, a2)
                                      sqrt(drop(cc %*% V %*% cc)) }, numeric(1))
     } else {
     sl <- vapply(gz, slope, numeric(1), m2 = a2)
@@ -3389,7 +3136,7 @@ print.dmsa_report <- function(x, ...) {
     graw <- mu + gz * sg
     graphics::plot(graw, sl, type = "n", ylim = range(lo, hi, 0),
                    xlab = sprintf("%s (observed range)", .lab(frame, frame$mod)),
-                   ylab = if (curved) "curvature of the tone-score effect" else "slope of the tone score", cex.lab = .8,
+                   ylab = if (curved) bz$ylab else "slope of the tone score", cex.lab = .8,
                    cex.axis = .75, col.axis = "grey30", bty = "n")
     sig <- abs(sl / se) >= crit
     ## shade only where the slope is distinguishable from zero AND inside data
@@ -3419,10 +3166,10 @@ print.dmsa_report <- function(x, ...) {
       i <- which.min(abs(graw - x)); isTRUE(sig[i]) }, logical(1)))
     jn <- if (!length(bnd))
         sprintf("%s %s across the whole observed range",
-                if (curved) "Curvature" else "Slope (Johnson-Neyman)",
+                if (curved) .rp_cap1(bz$what) else "Slope (Johnson-Neyman)",
                 if (all(sig)) "differs from zero" else
                   "is not distinguishable from zero")
-      else sprintf(paste0("Shaded: ", if (curved) "curvature" else "slope",
+      else sprintf(paste0("Shaded: ", if (curved) bz$what else "slope",
                           " differs from zero (boundary %s); %d/%d (%.0f%%)"),
                    paste(sprintf("%.2f", bnd), collapse = ", "),
                    nsig, length(mraw), 100 * nsig / length(mraw))
@@ -3492,11 +3239,6 @@ print.dmsa_report <- function(x, ...) {
       else "none"))
 }
 
-## The moderated branch. A reader meeting mDMSA has to be told three things
-## the main-effect wording never has to say: that the unit was collapsed into
-## ONE subject-level tone score before the interaction was fitted, that only
-## the composite lens is reported because coherence and diffuse do not carry
-## through a product, and what a slope-on-a-slope actually means in words.
 ## one sentence naming what the moderated test left out, by level
 .rp_left_out_words <- function(lo) {
   by <- split(lo$unit, factor(lo$level, levels = unique(lo$level)))
@@ -3510,133 +3252,6 @@ print.dmsa_report <- function(x, ...) {
          paste(parts, collapse = "; "),
          " - no direction call with weight (expected accuracy .50), so no ",
          "aligned score")
-}
-
-.rp_mod_block <- function(frame, MOD, n_used) {
-  hits <- MOD[MOD$selected, , drop = FALSE]
-  mw <- .rp_mod_model_words(frame, MOD$outcome[1])
-  term <- paste0("tone score x ", frame$mod,
-                 if (nzchar(frame$mod2)) paste0(" x ", frame$mod2) else "")
-  out <- c("", "## How to report this", "",
-    paste("Copy and adapt. A moderated DMSA result is not an interaction",
-          "between a CpG and a moderator. The set is first collapsed into one",
-          "**subject-level aligned tone score** - positive means the set reads",
-          "as higher activation tone - and the interaction is fitted on that",
-          "score. Say so, or a reader will assume probe-by-moderator testing",
-          "and ask why there is no probe-level correction."), "")
-  if (!nrow(hits)) {
-    tp <- MOD[which.min(MOD$p_composite), ]
-    out <- c(out, "### Results (nothing survived)", "",
-      sprintf(paste0("> The %s interaction was tested at %d unit(s) across %d ",
-        "level-local famil%s (composite lens, %s, B = %s). No unit survived ",
-        "its family correction. The strongest interaction was %s at the %s ",
-        "level (b = %+.3f, t = %+.2f, raw p = %.4f, family-adjusted p = %.4f). ",
-        "This is a calibrated null rather than a failed run: %d participants ",
-        "and %d direction-called probe%s were available to the strongest unit."),
-        term, nrow(MOD), length(unique(MOD$family)),
-        if (length(unique(MOD$family)) == 1) "y" else "ies",
-        frame$correction, format(frame$B, big.mark = ","),
-        tp$unit, tp$level, tp$b, tp$t, tp$p_composite, tp$p_composite_adj,
-        n_used, tp$n_probes, if (isTRUE(tp$n_probes == 1L)) "" else "s"), "")
-  } else {
-    out <- c(out, "### Results", "")
-    for (i in seq_len(nrow(hits))) {
-      h <- hits[i, ]
-      fam <- sum(MOD$family == h$family & MOD$level == h$level &
-                   MOD$outcome == h$outcome, na.rm = TRUE)
-      dir <- if (h$b > 0) "more positive" else "more negative"
-      pair <- if (frame$frame_role == "outcome")
-        sprintf("the association between %s and the %s tone score",
-                .lab(frame, h$outcome), h$unit)
-      else
-        sprintf("the association between the %s tone score and %s",
-                h$unit, .lab(frame, h$outcome))
-      ## With two moderators the coefficient is the THREE-way term: it is the
-      ## change in the mod-moderation per SD of mod2, not the change in the
-      ## simple slope. Saying the latter would misreport what was estimated.
-      sent <- if (nzchar(frame$mod2))
-        sprintf(paste0("each standard deviation of %s made the %s moderation ",
-                       "of %s %.3f %s - that is, how much %s moderates the ",
-                       "association itself depends on %s"),
-                frame$mod2, frame$mod, pair, abs(h$b),
-                if (h$b > 0) "larger" else "smaller", frame$mod, frame$mod2)
-      else
-        sprintf(paste0("each standard deviation of %s changed that slope by ",
-                       "%+.3f, so %s became %s as %s rose"),
-                frame$mod, h$b, pair, dir, frame$mod)
-      out <- c(out, sprintf(
-        paste0("> At the %s level, the %s interaction survived correction ",
-               "within its %d-unit level-local family (composite lens, %s, ",
-               "B = %s, %s engine): **%s**, b = %+.3f, t = %+.2f, ",
-               "family-adjusted p = %.4f, on %d direction-called CpG%s.%s ",
-               "In words: %s."),
-        h$level, term, fam, frame$correction, format(frame$B, big.mark = ","),
-        frame$weighting %||% "combined", h$unit, h$b, h$t, h$p_composite_adj,
-        h$n_probes, if (isTRUE(h$n_probes == 1L)) "" else "s",
-        if (isTRUE(h$n_family == 1L))
-          " **That family has only one member, so no correction was possible and this p is the raw permutation p.**"
-        else "", sent), "")
-    }
-  }
-  if (!is.null(MOD$p_curv) && any(is.finite(MOD$p_curv)))
-    out <- c(out, sprintf(paste0(
-      "> Whether the moderation is itself non-linear was tested separately: ",
-      "the squared tone score by %s product was entered with S, S^2, %s and ",
-      "S x %s all present, and corrected by maxT within the same level-local ",
-      "family. %s"),
-      .lab(frame, frame$mod), .lab(frame, frame$mod), .lab(frame, frame$mod),
-      { cq <- MOD[is.finite(MOD$p_curv_adj) & MOD$p_curv_adj < frame$alpha, ,
-                  drop = FALSE]
-        if (nrow(cq)) paste0(nrow(cq), " unit(s) survived",
-          { nd <- sum(cq$distinct, na.rm = TRUE)
-            if (nd < nrow(cq)) sprintf(
-              " (%d distinct; the remainder are the same data reported at another level)",
-              nd) else "" }, ": ",
-          paste(sprintf("%s (%s, b = %+.3f, adjusted p = %.4f%s)", cq$unit,
-                        .lab(frame, cq$outcome), cq$b_curv, cq$p_curv_adj,
-                        ifelse(!is.na(cq$same_as), paste0(", = ", cq$same_as), "")),
-                collapse = "; "),
-          ". A positive coefficient means the tone-score curve becomes more ",
-          "convex (U-like) as the moderator rises; a negative one means more ",
-          "concave (inverted-U-like).")
-        else "No unit survived, so the moderation is reported as linear in the tone score." }), "")
-  out <- c(out, "### Methods", "",
-    sprintf(paste0("> Moderated Directional Methylation Set Analysis (mDMSA; ",
-      "dmsa R package v%s) was used. Probe effects were aligned to their ",
-      "predicted consequence for gene expression through m_j = d_j x w_g x ",
-      "(2p+ - 1), and each unit's aligned probes were collapsed into a single ",
-      "standardised subject-level tone score under the %s weighting engine. ",
-      "%s was standardised before entering the model. %s %s ",
-      "The tested term was the highest-order product (%s).%s ",
-      "Only the composite lens is reported: coherence and ",
-      "diffuse summarise agreement and spread across probes and do not carry ",
-      "through a product, so an interaction has no counterpart under them. ",
-      "Significance was obtained by block permutation (B = %s, blocks = %s) ",
-      "and family-wise error controlled by Westfall-Young step-down %s within ",
-      "level-local families on a shared permutation stream. Analyses used ",
-      "n = %d and the %s direction map."),
-      utils::packageVersion("dmsa"), frame$weighting %||% "combined",
-      paste(c(frame$mod, if (nzchar(frame$mod2)) frame$mod2),
-            collapse = " and "),
-      mw$model, mw$covs, term,
-      if (!is.null(MOD$p_curv) && any(is.finite(MOD$p_curv)))
-        sprintf(paste0(" Because type = \"%s\" was requested, a second model ",
-          "was fitted per unit adding a centred quadratic tone score and its ",
-          "product with %s (S, S^2, %s, S x %s, S^2 x %s), and the ",
-          "highest-order term S^2 x %s was tested and corrected the same way; ",
-          "that is the moderated non-linearity reported above."),
-          frame$type, .lab(frame, frame$mod), .lab(frame, frame$mod),
-          .lab(frame, frame$mod), .lab(frame, frame$mod), .lab(frame, frame$mod))
-      else "",
-      format(frame$B, big.mark = ","),
-      if (length(frame$block_cols)) paste(frame$block_cols, collapse = ", ")
-      else "none",
-      frame$correction, n_used, frame$cpg_map), "",
-    paste("The tone score is a claim about expression, not about methylation",
-          "level: a positive score means the set's methylation pattern is",
-          "consistent with higher expression of its member genes, whichever",
-          "way the individual probes moved."), "")
-  c(out, .rp_column_glossary(frame))
 }
 
 ## The shape scan's own Results and Methods prose. Without this, a run with

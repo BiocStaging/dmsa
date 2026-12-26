@@ -43,7 +43,7 @@ dmsa_frame(
   mod2_label = NULL,
   covariate_labels = NULL,
   mod_levels = NULL,
-  type = c("linear", "non-linear", "exponential"),
+  type = c("linear", "non-linear", "exponential", "quadratic", "breakpoint"),
   outcome_type = c("gaussian", "logistic", "multinomial"),
   frame_role = c("predictor", "outcome"),
   cpg_map = c("full", "confidence"),
@@ -283,7 +283,9 @@ requires its matching declaration.}
 the layout note above. A unit in which no direction call carries weight
 (every call at an expected accuracy of .50) has no aligned score: the
 moderated test leaves it out, as the main report does, and
-\code{dmsa_report()} lists it in \code{moderation_left_out}.}
+\code{dmsa_report()} lists it in \code{moderation_left_out}. The
+moderated test uses the three lenses and the naming rule of the main
+report (\code{q_unit_dep <= fdr} within the level-local family).}
 
 \item{outcome_label, predictor_labels, covariate_labels, mod_label, mod2_label}{Optional display NAMES used in figures and the written report instead of
 raw column names, spelled the way you declared each variable:
@@ -304,7 +306,15 @@ matched by coded value - \code{mod_levels = c("1" = "Husband",
 pair is taken in sorted-value order (low, high).}
 
 \item{type}{"linear", "non-linear" (linear/quadratic/threshold arms,
-ACAT-combined), or "exponential" (adds an exp arm).}
+ACAT-combined), or "exponential" (adds an exp arm). With
+\code{moderation = TRUE}, \code{type} names the form of the moderated
+effect you predict: "linear", "quadratic" (which adds the U-shape tests at
+each level of the moderator), "exponential" or "breakpoint" (a change of
+slope at a place the data choose, a search the permutations repeat). Only
+that form is tested, with every lower-order term in the model.
+"non-linear" tests all four and warns: each is judged on its own, with no
+correction across forms. Without moderation, "quadratic" and "breakpoint"
+run the same shape scan as "non-linear".}
 
 \item{outcome_type}{The declared family of each outcome: "gaussian",
 "logistic", or "multinomial". A single value applies to every outcome. With

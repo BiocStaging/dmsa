@@ -1,3 +1,31 @@
+# dmsa 0.99.43
+
+The moderated part of `dmsa_report()`.
+
+* **All three lenses.** Moderation was tested under the composite lens alone, at
+  a family-adjusted p < .05. It now has the coherence, composite and diffuse
+  lenses and the naming rule of the main report: `q_unit_dep <= fdr` (.10)
+  within the level-local family. With methylation as the predictor, each probe
+  is turned to its predicted consequence for expression, the form is taken on
+  that scale, and the interaction is tested in the probe's own model; with
+  methylation as the outcome, `dmsa_triangulate()` tests the product itself.
+* **The form is the one you predict.** `type` takes "quadratic", "exponential"
+  and "breakpoint" beside "linear", and only that form is tested. "non-linear"
+  tests all four and warns; there is no correction across forms. Up to 0.99.42,
+  "exponential" tested the squared score.
+* **New: the breakpoint form**, a change of slope at an estimated place. The
+  search over 15 candidates is repeated in every permutation. A named unit gets
+  a 95% interval for the place.
+* **The U-shape tests carry over** to the moderated quadratic: Sasabuchi, its
+  central 90%, and Fieller's interval, at each level of the moderator
+  (`$moderation_ushape`, `tables/moderation_ushape.csv`).
+* **Fixed: a random chip in the moderated models.** With `chip_effect =
+  "random"`, the default, the chip was left out of them without a message.
+* `$moderation` now has one row per unit and form (column `form`), with the
+  columns of `tables/units.csv`; `p_curv` and its companions are gone. A curved
+  three-way moderation is drawn as a curve.
+* The set tests, the shape scan and the path models are not touched.
+
 # dmsa 0.99.42
 
 * **The reliability of the score, beside omega** (Decision 87 of 24 December

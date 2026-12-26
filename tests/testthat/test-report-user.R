@@ -1,35 +1,42 @@
 
 test_that("the moderated report block states the design, not the main-effect one", {
   MOD <- data.frame(
-    unit = c("FKBP5", "NR3C1"), n_probes = c(5L, 7L),
-    b = c(-0.171, 0.204), t = c(-2.09, 3.41),
-    p_composite = c(.040, .001), p_composite_adj = c(.265, .008),
-    family = "HPA", level = "gene", outcome = "anx",
+    outcome = "anx", level = "gene", family = "HPA",
+    unit = c("FKBP5", "NR3C1"), form = "linear", n_probes = c(5L, 7L),
+    b = c(-0.171, 0.204), t = c(-2.09, 3.41), break_z = NA_real_,
+    break_lo = NA_real_, break_hi = NA_real_, p_unit = c(.040, .001),
+    q_unit_dep = c(.265, .008), n_family = 2L, best_lens = "composite",
+    u_levels = NA_character_, distinct = TRUE,
     selected = c(FALSE, TRUE), stringsAsFactors = FALSE)
-  cfg <- list(mod = "ACE", mod2 = "", correction = "maxT", B = 1999,
+  cfg <- list(mod = "ACE", mod2 = "", correction = "maxT", B = 1999, fdr = .10,
               weighting = "flat", cpg_map = "full", frame_role = "predictor",
-              block_cols = "cID")
-  txt <- paste(.rp_mod_block(cfg, MOD, 396L), collapse = " ")
-  expect_match(txt, "subject-level aligned tone score")
-  expect_match(txt, "composite lens")
-  expect_match(txt, "do not carry through a product")
-  expect_match(txt, "NR3C1")
-  ## the survivor sentence must read as a slope-on-a-slope
-  expect_match(txt, "changed that slope by \\+0\\.204")
+              block_cols = "cID", outcome = "anx")
+  txt <- paste(.mod_block(cfg, MOD, NULL, 396L), collapse = " ")
+  expect_match(txt, "coherence .* composite .* diffuse")
+  expect_match(txt, "turned to its predicted consequence")
+  expect_match(txt, "NR3C1"); expect_match(txt, "at most 0.1 within its")
+  ## the sentence on a named unit must read as a slope on a slope
+  expect_match(txt, "each standard deviation of ACE changed the slope of .* by \\+0\\.204")
+  expect_false(grepl("no correction across forms", txt))
 
   ## two moderators: the coefficient is the THREE-way term and must not be
   ## described as a change in the simple slope
   cfg2 <- cfg; cfg2$mod2 <- "sex"
-  t2 <- paste(.rp_mod_block(cfg2, MOD, 396L), collapse = " ")
-  expect_match(t2, "tone score x ACE x sex")
+  t2 <- paste(.mod_block(cfg2, MOD, NULL, 396L), collapse = " ")
+  expect_match(t2, "S x ACE x sex", fixed = TRUE)
   expect_match(t2, "depends on sex")
-  expect_false(grepl("changed that slope", t2))
+  expect_false(grepl("changed the slope", t2))
 
-  ## nothing survives -> the calibrated-null wording, still with the design
-  MOD$selected <- FALSE
-  t3 <- paste(.rp_mod_block(cfg, MOD, 396L), collapse = " ")
-  expect_match(t3, "calibrated null")
-  expect_match(t3, "No unit survived")
+  ## a random chip is not contradicted by the sentence on the blocks
+  cfg3 <- cfg; cfg3$chip_random <- "chip"
+  t3 <- paste(.mod_block(cfg3, MOD, NULL, 396L), collapse = " ")
+  expect_match(t3, "random intercept (REML)", fixed = TRUE)
+  expect_false(grepl("no mixed model", t3))
+
+  ## nothing named, and several forms asked
+  MOD$selected <- FALSE; M2 <- rbind(MOD, transform(MOD, form = "quadratic"))
+  t4 <- paste(.mod_block(cfg, M2, NULL, 396L), collapse = " ")
+  expect_match(t4, "None was named"); expect_match(t4, "no correction across forms")
 })
 
 test_that("the moderated Methods paragraph enumerates the model it fitted", {

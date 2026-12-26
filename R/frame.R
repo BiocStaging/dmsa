@@ -13,9 +13,8 @@
 #   moderation = TRUE + mod            -> tested term is frame x mod
 #   moderation = TRUE + mod + mod2     -> frame x mod x mod2 (moderators
 #     mean-centered, all lower-order terms in the model, the highest-order
-#     term is the test). Interactions ride the COMPOSITE lens - the one lens
-#     that carries to products - so moderation runs are composite-only and say
-#     so in the report.
+#     term is the test). The three lenses and the naming rule are those of the
+#     main report (since 0.99.43; before that, the composite lens alone).
 #
 # cpg_map: "full" (DEFAULT) keeps every CpG-gene pair that carries a usable
 # direction call; "confidence" is an OPT-IN sensitivity that keeps only the
@@ -624,7 +623,9 @@
 #'   the layout note above. A unit in which no direction call carries weight
 #'   (every call at an expected accuracy of .50) has no aligned score: the
 #'   moderated test leaves it out, as the main report does, and
-#'   \code{dmsa_report()} lists it in \code{moderation_left_out}.
+#'   \code{dmsa_report()} lists it in \code{moderation_left_out}. The
+#'   moderated test uses the three lenses and the naming rule of the main
+#'   report (\code{q_unit_dep <= fdr} within the level-local family).
 #' @param outcome_label,predictor_labels,covariate_labels,mod_label,mod2_label
 #'   Optional display NAMES used in figures and the written report instead of
 #'   raw column names, spelled the way you declared each variable:
@@ -643,7 +644,15 @@
 #'   "2" = "Wife")} - which cannot flip whatever the coding; an unnamed
 #'   pair is taken in sorted-value order (low, high).
 #' @param type "linear", "non-linear" (linear/quadratic/threshold arms,
-#'   ACAT-combined), or "exponential" (adds an exp arm).
+#'   ACAT-combined), or "exponential" (adds an exp arm). With
+#'   \code{moderation = TRUE}, \code{type} names the form of the moderated
+#'   effect you predict: "linear", "quadratic" (which adds the U-shape tests at
+#'   each level of the moderator), "exponential" or "breakpoint" (a change of
+#'   slope at a place the data choose, a search the permutations repeat). Only
+#'   that form is tested, with every lower-order term in the model.
+#'   "non-linear" tests all four and warns: each is judged on its own, with no
+#'   correction across forms. Without moderation, "quadratic" and "breakpoint"
+#'   run the same shape scan as "non-linear".
 #' @param outcome_type The declared family of each outcome: "gaussian",
 #'   "logistic", or "multinomial". A single value applies to every outcome. With
 #'   several outcomes of different kinds, name them -
@@ -826,7 +835,8 @@ dmsa_frame <- function(data, methylation = NULL, map = "alpha",
                        outcome_label = NULL, predictor_labels = NULL,
                        mod_label = NULL, mod2_label = NULL,
                        covariate_labels = NULL, mod_levels = NULL,
-                       type = c("linear", "non-linear", "exponential"),
+                       type = c("linear", "non-linear", "exponential",
+                                "quadratic", "breakpoint"),
                        outcome_type = c("gaussian", "logistic", "multinomial"),
                        frame_role = c("predictor", "outcome"),
                        cpg_map = c("full", "confidence"),
